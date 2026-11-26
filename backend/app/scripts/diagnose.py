@@ -1,0 +1,188 @@
+"""Health report of the RUNNING platform, read-only.
+
+    docker compose exec api python -m app.scripts.diagnose
+
+Reads the same API the pages use (GET requests only, from inside the container, with a short-lived token for an
+existing administrator) and prints what looks wrong first, then the details. It sends no order, changes no setting and
+prints no key, password or e-mail address.
+"""
+from __future__ import annotations
+
+import sys
+from collections import Counter
+from datetime import datetime, timezone
+
+import httpx
+from sqlalchemy import select
+
+from ..core.config import get_settings
+from ..database.base import Database
+from ..database.models import User
+from ..security.tokens import TokenService
+
+BASE = "http://localhost:8000"
+
+
+def _token() -> str:
+    settings = get_settings()
+    db = Database(settings.database_url)
+    with db.session() as s:
+        user = s.scalar(select(User).where(User.role == "admin", User.is_active.is_(True)).order_by(User.id))
+        if user is None:
+            sys.exit("No active administrator found: create one first.")
+        return TokenService(settings.jwt_secret, 10).issue(user.id, user.role, user.token_version)
+
+
+def _age_minutes(iso: str | None) -> float | None:
+    if not iso:
+        return None
+    return (datetime.now(timezone.utc) - datetime.fromisoformat(iso)).total_seconds() / 60
+
+
+def main() -> None:
+    client = httpx.Client(base_url=BASE, headers={"Authorization": f"Bearer {_token()}"}, timeout=60)
+    problems: list[str] = []
+    notes: list[str] = []
+
+    def get(path: str):
+        try:
+            r = client.get(path)
+            if r.status_code >= 400:
+                problems.append(f"{path} answered {r.status_code}: {r.text[:200]}")
+                return None
+            return r.json()
+        except httpx.HTTPError as exc:
+            problems.append(f"{path} did not answer: {type(exc).__name__}: {exc}")
+            return None
+
+    health = get("/health")
+    if health and health.get("status") != "ok":
+        problems.append(f"health: {health}")
+
+    settings = get("/api/settings") or {}
+    risk_cfg = settings.get("risk", {})
+    ap_cfg = settings.get("autopilot", {})
+    notes.append(f"mode {settings.get('trading_mode')}, risk per trade {risk_cfg.get('risk_per_trade')}, per instrument {risk_cfg.get('max_exposure_per_asset')}, "
+                 f"max positions {risk_cfg.get('max_concurrent_positions')}, timeframes {ap_cfg.get('timeframes')}, short {ap_cfg.get('allow_short')}, "
+                 f"exploration {ap_cfg.get('exploration')}, candidates {ap_cfg.get('paper_candidates')}, crypto profile {settings.get('crypto_profile', {}).get('enabled')}, "
+                 f"crypto cap {risk_cfg.get('crypto_factor_cap')}")
+
+    # ---- autopilot
+    ap = get("/api/quant/autopilot") or {}
+    if ap:
+        if not ap.get("enabled"):
+            problems.append("Autopilot is OFF")
+        cur = ap.get("current")
+        if cur and cur.get("minutes", 0) > 60:
+            problems.append(f"Autopilot stuck? step '{cur['step']}' running for {cur['minutes']} min ({cur.get('detail')})")
+        age = _age_minutes(ap.get("last_cycle"))
+        cycle = (ap.get("settings") or {}).get("cycle_minutes", 15)
+        if ap.get("enabled") and age is not None and age > 3 * cycle + 60 and not ap.get("running"):
+            problems.append(f"last Autopilot cycle {age:.0f} min ago (cycle every {cycle} min)")
+        last = ap.get("last_result") or {}
+        for step, out in last.items():
+            if isinstance(out, dict) and out.get("error"):
+                problems.append(f"Autopilot step '{step}' failed: {out['error'][:300]}")
+        val = last.get("validation") or {}
+        scan = last.get("scan") or {}
+        notes.append(f"validation: run {val.get('run')}, running in background {val.get('running_in_background')}, still to do {val.get('remaining')}, "
+                     f"failed {val.get('could_not_run')}")
+        notes.append(f"scan: validated {scan.get('validated_setups')}, candidates {scan.get('candidate_setups')}, proposed {scan.get('proposed')}, "
+                     f"sent {scan.get('sent')}, funnel {scan.get('funnel')}")
+        if scan.get("blockers"):
+            notes.append("scan blockers: " + "; ".join(f"{n} x {r}" for r, n in scan["blockers"][:6]))
+        tradable = scan.get("tradable_setups") or []
+        if tradable:
+            notes.append("setups that may trade, last outcome: " + ", ".join(f"{k} {v}" for k, v in Counter(t["outcome"] for t in tradable).most_common()))
+        warn = [a for a in (ap.get("activity") or []) if a.get("level") != "info"][:15]
+        for a in warn:
+            notes.append(f"autopilot warning {a.get('ts', '')[:16]} {a.get('step')}: {a.get('text', '')[:200]}")
+        if not ap.get("alpaca_key"):
+            problems.append("no Alpaca key stored: no data downloads, no live prices")
+
+    # ---- risk
+    risk = get("/api/risk") or {}
+    st = risk.get("status") or {}
+    if st.get("kill_switch"):
+        problems.append(f"KILL SWITCH engaged: {st['kill_switch']}")
+    for name, b in (st.get("breakers") or {}).items():
+        problems.append(f"circuit breaker '{name}' tripped since {b.get('since')}: {b}")
+
+    # ---- portfolio and brokers
+    ov = get("/api/overview") or {}
+    if ov:
+        if ov.get("reconciled") is False:
+            problems.append("positions do NOT reconcile with the broker: " + "; ".join(ov.get("discrepancies") or [])[:500])
+        for b, why in (ov.get("valuation_problems") or {}).items():
+            problems.append(f"account {b} cannot be valued: {why}")
+        notes.append(f"equity {ov.get('equity')} {ov.get('base_currency')}, open positions {len(ov.get('positions') or [])}, "
+                     f"available {ov.get('available_capital')}")
+    for b in get("/api/brokers/status") or []:
+        if not b.get("connected"):
+            problems.append(f"broker {b.get('id')} NOT connected")
+        acct = b.get("broker_account") or {}
+        if b.get("broker_account_error"):
+            problems.append(f"broker {b.get('id')}: {b['broker_account_error'][:200]}")
+        if acct.get("stale"):
+            problems.append(f"broker {b.get('id')}: figures are stale ({acct.get('error')})")
+        if b.get("environment") in ("paper", "live") and acct and not b.get("virtual"):
+            problems.append(f"broker {b.get('id')}: NO virtual capital set: positions are sized on the broker's own balance ({acct.get('equity')} {acct.get('currency')})")
+        notes.append(f"broker {b.get('id')}: connected {b.get('connected')}, environment {b.get('environment')}, "
+                     f"virtual {(b.get('virtual') or {}).get('virtual_capital_base')}, broker equity {acct.get('equity')} {acct.get('currency', '')}")
+
+    # ---- live data
+    live = get("/api/live/status") or {}
+    for name, p in (live.get("providers") or {}).items():
+        if p.get("state") not in ("streaming", "polling"):
+            problems.append(f"live feed {name}: {p.get('state')} ({p.get('detail')})")
+    fresh = get("/api/live/freshness")
+    if isinstance(fresh, dict) and fresh.get("stale"):
+        notes.append(f"stale live prices: {len(fresh['stale'])} instruments")
+
+    # ---- orders
+    orders = get("/api/orders?limit=500") or []
+    by_status = Counter(o.get("status") for o in orders)
+    notes.append(f"last {len(orders)} orders: {dict(by_status)}")
+    rejected = Counter((o.get("reason") or "").split(" | ")[-1][:120] for o in orders if o.get("status") == "rejected")
+    for reason, n in rejected.most_common(6):
+        notes.append(f"rejected {n} x {reason}")
+    if orders and by_status.get("rejected", 0) > 0.5 * len(orders):
+        problems.append(f"{by_status['rejected']} of the last {len(orders)} orders were rejected (reasons below)")
+    old_open = [o for o in orders if o.get("status") in ("submitted", "partially_filled") and (_age_minutes(o.get("updated_at")) or 0) > 24 * 60]
+    if old_open:
+        problems.append(f"{len(old_open)} orders working for more than a day: " + ", ".join(f"{o['instrument_id']} {o['side']} {o.get('reason', '')[:40]}" for o in old_open[:5]))
+
+    # ---- notifications
+    notes_raw = (get("/api/notifications?limit=200") or {}).get("items", [])
+    crit = Counter(n["title"][:90] for n in notes_raw if n.get("severity") == "critical")
+    for title, n in crit.most_common(8):
+        problems.append(f"critical alert x{n}: {title}")
+    warns = Counter(n["title"][:90] for n in notes_raw if n.get("severity") == "warning")
+    for title, n in warns.most_common(8):
+        notes.append(f"warning x{n}: {title}")
+
+    # ---- trades
+    an = get("/api/analytics/trades?by=exit_reason") or {}
+    if an:
+        t = an.get("total") or {}
+        notes.append(f"closed trades {t.get('trades')}, net {t.get('pnl_base')} {an.get('base_currency')}, expectancy R {t.get('expectancy_r')}, "
+                     f"manual exits {t.get('manual_close_share')}, without FX {t.get('without_fx')}")
+        for r in an.get("rows", []):
+            notes.append(f"  exit {r.get('exit_reason')}: {r.get('trades')} trades, net {round(r.get('pnl_base') or 0, 2)}, R {r.get('expectancy_r')}")
+        sh = an.get("shadow") or {}
+        if sh.get("manual_trades"):
+            notes.append(f"shadow exits: {sh.get('status')}; your exits total R {sh.get('actual_total_r')}, system's {sh.get('shadow_total_r')}")
+
+    print("=" * 80)
+    print(f"QUANT AI TRADER health report {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC  (version {(health or {}).get('version')})")
+    print("=" * 80)
+    print(f"\nPROBLEMS ({len(problems)})" if problems else "\nPROBLEMS: none found")
+    for p in problems:
+        print(f"  ! {p}")
+    print("\nDETAILS")
+    for n in notes:
+        print(f"  - {n}")
+
+
+if __name__ == "__main__":
+    main()
