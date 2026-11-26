@@ -280,6 +280,13 @@ class TradingEngine:
         reason = (order.reason or "").split(" | ")[0] or None
         key: Key = (fill.broker_id, fill.instrument_id, fill.strategy)
         prot_before = self.protections.get(key)
+        if order.reduce_only and not order.is_open and not (order.reason or "").startswith("partial_take_profit"):
+            # A close sent for whole lots leaves the remainder below one lot (crypto fee taken in coins): no venue can sell
+            # it, so it closes in the books with this fill, at the same price, as one trade.
+            held, inst = self.portfolio.qty(key), self.registry.get(fill.instrument_id)
+            rest = abs(held) - fill.qty
+            if inst.asset_class.value == "crypto" and held * fill.side.sign < 0 and 1e-12 < rest < inst.lot_size - 1e-12:
+                fill = fill.model_copy(update={"qty": abs(held)})
         trade = self.portfolio.on_fill(fill, reason)
         self.journal.fill(fill, reason)
         if trade is not None and self.on_trade_closed is not None:
@@ -480,14 +487,43 @@ class TradingEngine:
             if o.reduce_only and o.type is OrderType.MARKET and (o.broker_id, o.instrument_id, o.strategy) == key:
                 return o
         inst = self.registry.get(instrument_id)
+        # A crypto broker taking its fee in coins leaves holdings that are not a multiple of the lot: the close is sent for
+        # the whole lots (a venue refuses anything else) and a remainder below one lot, which no venue can sell, is written off.
+        lots = inst.round_qty(abs(qty))
+        if lots <= 0:
+            return self._write_off_dust(key, ts)
         oid = self._new_id()
         order = Order(id=oid, client_order_id=f"{oid}:{reason}", broker_id=broker_id, instrument_id=instrument_id,
-                      side=Side.SELL if qty > 0 else Side.BUY, qty=abs(qty), reduce_only=True, strategy=strategy, reason=reason,
+                      side=Side.SELL if qty > 0 else Side.BUY, qty=lots, reduce_only=True, strategy=strategy, reason=reason,
                       created_at=ts, updated_at=ts)
         intent = OrderIntent(order, inst, self.portfolio.prices[instrument_id], self._fx(inst.quote_currency, ts), None)
         if not self.risk.evaluate(intent, self.portfolio.state(ts)).approved:
             return self._reject(order, "risk engine refused a closing order", ts)
         return self._submit(order, ts)
+
+    def _write_off_dust(self, key: Key, ts: datetime) -> None:
+        """A position smaller than one lot cannot be sold anywhere: it leaves the books at the last price (exit "dust"),
+        its stop and target are withdrawn, and the coins left at the broker are tolerated by the reconciliation."""
+        qty = self.portfolio.qty(key)
+        price = self.portfolio.prices.get(key[1])
+        if qty == 0 or not price:
+            return None
+        oid = self._new_id()
+        side = Side.SELL if qty > 0 else Side.BUY
+        order = Order(id=oid, client_order_id=f"{oid}:dust", broker_id=key[0], instrument_id=key[1], side=side, qty=abs(qty),
+                      status=OrderStatus.FILLED, filled_qty=abs(qty), avg_fill_price=price, reduce_only=True, strategy=key[2],
+                      is_simulated=False, reason="dust", created_at=ts, updated_at=ts)
+        self._client_ids[order.client_order_id] = oid
+        self._record(order)
+        self._apply_fill(Fill(order_id=oid, broker_id=key[0], instrument_id=key[1], side=side, qty=abs(qty), price=price,
+                              commission=0.0, ts=ts, strategy=key[2]), order)
+        prot = self.protections.pop(key, None)
+        for resting in (prot.stop_order, prot.target_order) if prot else ():
+            if resting is not None and resting.is_open:
+                self._cancel(resting, ts)
+        self.journal.alert(ts, "execution", "info", f"Remainder below one lot written off: {key[1]}",
+                           f"{abs(qty):g} left after the close (fee taken in coins) cannot be sold; removed from the books at {price:g}")
+        return None
 
     def _free_reserved(self, key: Key, ts: datetime) -> bool:
         """At brokers where a resting order reserves the shares it covers (Alpaca: "held for orders"), no other order may
@@ -719,6 +755,9 @@ class TradingEngine:
                 rejected = self._reject(order, "the position is no longer held at the broker (closed outside the platform); nothing was sent", ts)
                 self.sync_with_broker(ts, only=(order.broker_id, order.instrument_id))
                 return rejected
+            if covered is not None and covered > 0:
+                inst = self.registry.get(order.instrument_id)
+                covered = inst.round_qty(covered) or covered  # whole lots only: the venue refuses anything else
             if covered is not None and covered < order.qty - 1e-12:
                 order = order.model_copy(update={"qty": covered, "reason": f"{order.reason or ''} | reduced to the {covered:g} held at the broker".strip(" |")})
                 self._record(order)
@@ -819,7 +858,7 @@ class TradingEngine:
                 a = internal.get(iid, 0.0)
                 b = sum(p.qty for p in reported.get(iid, []))
                 inst = self.registry.get(iid)
-                if abs(a - b) <= max(inst.lot_size / 2, 1e-9):
+                if abs(a - b) <= max(inst.lot_size / 2, 1e-9) or self.portfolio.residual_below_lot(inst, a, b):
                     continue
                 if inst.asset_class.value == "crypto" and 0 < a and 0 < a - b <= 0.01 * a:
                     continue  # the fee taken in coins: booked by the portfolio reconciliation

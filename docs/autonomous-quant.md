@@ -469,6 +469,12 @@ Alpaca, like most crypto venues, takes its trading fee out of the coins bought. 
 smaller than the books by at most 1% is booked as that fee (the books take the broker's quantity, the difference is a
 commission at the average price). More coins than the books, a short, or a larger gap remain a discrepancy and stop new risk.
 
+That fee leaves holdings that are not a multiple of the lot (0.00001 for most coins), and a venue refuses any order that is
+not. A close is therefore sent for the whole lots only; the remainder below one lot, which no venue can sell, closes in the
+books together with that close, at the same price, as one trade. A position that is already below one lot leaves the books
+at the last price (exit "dust") without any order. Those few coins left at the broker are not a discrepancy. (Before this,
+a close sent for the exact holding was refused every minute and the position could not be closed.)
+
 ## Limits
 
 - Crypto is followed whatever its traded value: the volume in Alpaca's crypto bars is Alpaca's own venue, a small part of the market.

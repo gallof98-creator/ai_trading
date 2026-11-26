@@ -907,3 +907,51 @@ def test_older_trades_get_their_base_pnl_risk_and_shadow_backfilled_where_the_da
     assert old.shadow["status"] == "pending" and lost.shadow["status"] == "not_reconstructible"
     assert out["shadow_seeded"] >= 1 and out["not_reconstructible"] >= 1
     rt.live.stop()
+
+
+def crypto_at_alpaca(tmp_path, books_qty, broker_qty, price=68_000.0):
+    """A bitcoin position at Alpaca whose quantity is not a multiple of the lot: Alpaca took its fee in coins."""
+    from app.portfolio.engine import Slice
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    iid = "CRYPTO:BTC/USD"
+    rt.registry.register(Instrument(id=iid, asset_class=AssetClass.CRYPTO, symbol="BTC/USD", base_currency="BTC", quote_currency="USD",
+                                    calendar="24x7", lot_size=0.00001, min_qty=0.00001))
+    rt.brokers.get("alpaca-paper").map_instruments()
+    assert rt.registry.is_mapped("alpaca-paper", iid)
+    key = ("alpaca-paper", iid, "ema_crossover")
+    rt.portfolio.slices[key] = Slice(books_qty, price, T0, 0.0)
+    rt.portfolio.mark(iid, price, rt.clock())
+    fake.positions = [{"symbol": "BTC/USD", "qty": str(broker_qty), "side": "long", "avg_entry_price": str(price), "current_price": str(price)}] if broker_qty else []
+    return fake, rt, iid, key
+
+
+def test_a_crypto_close_at_alpaca_is_sent_in_whole_lots_and_the_remainder_closes_with_it(tmp_path):
+    """Alpaca takes its crypto fee out of the coins bought, so the holding is not a multiple of the lot (0.00001 BTC).
+    The close was sent for the exact holding and refused every minute ("not a multiple of lot size"): the position could
+    never be closed. It is sent for the whole lots; what is left below one lot closes in the books with it."""
+    held = 0.0099751234
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, held, held)
+    [close] = rt.close_position("alpaca-paper", iid, None, "trader@example.com")
+    assert close.status.value == "submitted", close.reason
+    [sell] = [o for o in fake.orders.values() if o["side"] == "sell"]
+    assert float(sell["qty"]) == pytest.approx(0.00997)
+    fake.fill(sell["id"], 69_000.0)
+    fake.positions = [{"symbol": "BTC/USD", "qty": str(held - 0.00997), "side": "long", "avg_entry_price": "68000", "current_price": "69000"}]
+    rt.engine.poll_orders(rt.clock())
+    assert rt.portfolio.qty(key) == 0 and key not in rt.engine.protections
+    t = rt.portfolio.trades[-1]
+    assert t.qty == pytest.approx(held) and t.exit_reason == "closed_by_user"
+    assert rt.portfolio.reconcile() == [], "the coins below one lot left at Alpaca are not a discrepancy"
+    assert rt.engine.sync_with_broker(rt.clock(), confirmed=True) == [], "nor a position opened outside the platform"
+    rt.live.stop()
+
+
+def test_a_position_smaller_than_one_lot_is_written_off_without_sending_an_order(tmp_path):
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, 0.000004, 0.000004)
+    assert rt.close_position("alpaca-paper", iid, None, "trader@example.com") in ([], [None])
+    assert [o for o in fake.orders.values() if o["side"] == "sell"] == []
+    assert rt.portfolio.qty(key) == 0 and rt.portfolio.trades[-1].exit_reason == "dust"
+    assert rt.portfolio.reconcile() == []
+    rt.live.stop()

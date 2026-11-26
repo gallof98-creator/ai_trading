@@ -393,12 +393,20 @@ class PortfolioEngine:
                     continue
                 a, b = internal.get(iid, 0.0), reported.get(iid, 0.0)
                 lot = self.registry.get(iid).lot_size if not iid.startswith("UNMAPPED:") else 0.0
+                if lot and self.residual_below_lot(self.registry.get(iid), a, b):
+                    continue
                 if abs(a - b) > max(lot / 2, 1e-9) and self._fee_in_kind(adapter, iid, a, b):
                     continue
                 if abs(a - b) > max(lot / 2, 1e-9):
                     problems.append(f"{adapter.broker_id} {iid}: internal {a:g} vs broker {b:g}")
         self.discrepancies, self.reconciled = problems, not problems
         return problems
+
+    @staticmethod
+    def residual_below_lot(inst, internal: float, reported: float) -> bool:
+        """Crypto coins left at the broker after the books closed the position, fewer than one lot: no venue can sell
+        them (the fee was taken in coins), so they are not a discrepancy."""
+        return (inst.asset_class is AssetClass.CRYPTO and abs(internal) < 1e-12 and 0 < abs(reported) < inst.lot_size - 1e-12)
 
     FEE_IN_KIND_MAX = 0.01  # crypto venues charge at most a fraction of a percent; anything larger is a real discrepancy
 
