@@ -27,6 +27,8 @@ through one engine, with backtesting, paper trading, a central risk engine and a
 
 Honest status of every feature, including what is **not** verified: [docs/roadmap.md](docs/roadmap.md).
 
+Engineering memory (bug history, root causes, regression map, known limitations, current audit and plan): [docs/engineering/](docs/engineering/AI_ENGINEERING_MEMORY.md).
+
 ## Quick start (Docker Compose)
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running.
@@ -100,7 +102,7 @@ QAT_ADMIN_EMAIL=you@example.com QAT_ADMIN_PASSWORD='a-long-password' uvicorn app
 ```
 
 ```bash
-cd backend && pytest          # 483 tests, about 12 minutes; never contacts a real broker
+cd backend && pytest          # 489 tests, about 13 minutes; never contacts a real broker
 ```
 
 ```bash

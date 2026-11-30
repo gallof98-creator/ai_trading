@@ -280,15 +280,16 @@ class TradingEngine:
         reason = (order.reason or "").split(" | ")[0] or None
         key: Key = (fill.broker_id, fill.instrument_id, fill.strategy)
         prot_before = self.protections.get(key)
+        booked = fill
         if order.reduce_only and not order.is_open and not (order.reason or "").startswith("partial_take_profit"):
             # A close sent for whole lots leaves the remainder below one lot (crypto fee taken in coins): no venue can sell
             # it, so it closes in the books with this fill, at the same price, as one trade.
             held, inst = self.portfolio.qty(key), self.registry.get(fill.instrument_id)
             rest = abs(held) - fill.qty
             if inst.asset_class.value == "crypto" and held * fill.side.sign < 0 and 1e-12 < rest < inst.lot_size - 1e-12:
-                fill = fill.model_copy(update={"qty": abs(held)})
-        trade = self.portfolio.on_fill(fill, reason)
-        self.journal.fill(fill, reason)
+                booked = fill.model_copy(update={"qty": abs(held)})
+        trade = self.portfolio.on_fill(booked, reason)
+        self.journal.fill(fill, reason)  # the journal keeps what the broker actually executed
         if trade is not None and self.on_trade_closed is not None:
             self.on_trade_closed(trade, prot_before)  # e.g. the shadow exit of a manual close (analytics)
         if order.id in self._entry_protection:
@@ -742,6 +743,18 @@ class TradingEngine:
         except BrokerError as exc:
             return self._reject(order, str(exc), ts)
         key: Key = (order.broker_id, order.instrument_id, order.strategy)
+        if order.reduce_only:
+            # Every close, whatever produced it (stop, target, strategy signal, the user's button, the chart, a rebalance),
+            # goes out in whole lots: a venue refuses anything else, and a holding reduced by a fee taken in coins is not
+            # a multiple of the lot. What is left below one lot closes in the books with the fill (see _apply_fill).
+            inst = self.registry.get(order.instrument_id)
+            lots = inst.round_qty(order.qty)
+            if lots <= 0:
+                self._entry_protection.pop(order.id, None)
+                return self._reject(order, f"less than one lot ({inst.lot_size:g}) to close: no venue accepts it; nothing was sent", ts)
+            if lots != order.qty:
+                order = order.model_copy(update={"qty": lots})
+                self._record(order)
         # A close at market (strategy exit, approved closing proposal, take profit or stop watched by the platform, the
         # user's Close button) first frees the shares its own stop and target reserve at the broker, at the moment it is
         # actually sent (a proposal waiting for approval keeps its stop).
@@ -749,15 +762,14 @@ class TradingEngine:
             self._free_reserved(key, ts)
         if order.reduce_only:
             covered = self._broker_holding(order, adapter, ts)
+            if covered is not None:
+                covered = self.registry.get(order.instrument_id).round_qty(covered)  # only whole lots can be sold
             if covered is not None and covered <= 0:
                 # Nothing left to close at the broker (the user closed it there): sending would open the opposite position.
                 self._entry_protection.pop(order.id, None)
                 rejected = self._reject(order, "the position is no longer held at the broker (closed outside the platform); nothing was sent", ts)
                 self.sync_with_broker(ts, only=(order.broker_id, order.instrument_id))
                 return rejected
-            if covered is not None and covered > 0:
-                inst = self.registry.get(order.instrument_id)
-                covered = inst.round_qty(covered) or covered  # whole lots only: the venue refuses anything else
             if covered is not None and covered < order.qty - 1e-12:
                 order = order.model_copy(update={"qty": covered, "reason": f"{order.reason or ''} | reduced to the {covered:g} held at the broker".strip(" |")})
                 self._record(order)

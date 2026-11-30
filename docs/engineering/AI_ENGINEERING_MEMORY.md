@@ -1,0 +1,71 @@
+# AI engineering memory
+
+Read this file, then [BUG_HISTORY.md](BUG_HISTORY.md) and [ROOT_CAUSE_ANALYSIS.md](ROOT_CAUSE_ANALYSIS.md), before changing
+code. It records how this platform fails in practice and the rules that follow from it. Keep it short. Add a rule only
+when a real defect earned it.
+
+## Session checklist
+
+**At the start:**
+1. `git pull`, then read this file, the latest entries of BUG_HISTORY, and the plan in [AUDIT_AND_PLAN.md](AUDIT_AND_PLAN.md).
+2. If the user pasted a health report (`docker compose exec api python -m app.scripts.diagnose`), triage it first. It is the
+   only view we have of the running system; the code here never sees the user's database.
+
+**At the end:**
+1. Run the full suite (`cd backend && ../.venv/bin/python -m pytest -q -p no:warnings`, about 12–15 min).
+2. Update BUG_HISTORY, ROOT_CAUSE_ANALYSIS (new patterns only), REGRESSION_TESTS and, if needed, KNOWN_LIMITATIONS.
+3. Commit and push.
+4. In the reply, separate **verified** from **hypothesis**.
+
+## Non-negotiable constraints (from the user)
+
+- Live trading is never enabled automatically. Real-money orders are approved one by one. AI and Autopilot never change
+  the trading mode or the risk limits.
+- Never print, change or revoke credentials. Never commit secrets. Never ask for a secret in chat.
+- Never submit a real order in tests. Tests use fakes (`FakeAlpaca` in `tests/integration/test_semi_auto.py`, a
+  `MockTransport`) or the simulated broker.
+- The agreed starting profile is pinned by `test_the_agreed_starting_configuration_is_unchanged`:
+  - 1,000 EUR;
+  - SEMI-AUTOMATIC;
+  - 2% risk per trade;
+  - live trading off.
+- New trading logic goes behind a configuration flag, off by default. No magic numbers in the code.
+- Keep the trade log and the dashboard backward compatible.
+- Stop and ask before anything destructive or irreversible: migrations that drop data, credential changes, infrastructure.
+
+## Engineering rules learned from real defects
+
+1. **Enforce venue rules at the single choke point, not in each path.** Every order leaves the engine through
+   `TradingEngine._submit_inner`. Lot rounding, whole-share shorts and reserved-share release belong there or in
+   `BrokerAdapter.validate`, never in one of several callers. (BUG-2026-11-26, BUG-2026-11-30.)
+2. **The broker and the books are two sources of truth; expect them to disagree.** Fees taken in coins, closes in the
+   broker's app, shares reserved by resting orders and partial fills all make them diverge. Every difference has an
+   explicit owner: `_fee_in_kind`, `sync_with_broker`, `_free_reserved`, `residual_below_lot`. Nothing is silently
+   tolerated beyond those rules.
+3. **Fakes must be at least as strict as the real venue.** Several bugs passed tests because the fake accepted what
+   Alpaca refuses. `FakeAlpaca.strict` reproduces reserved shares, flips and borrowability. When a new Alpaca refusal is
+   seen in production, add it to the fake first, then reproduce, then fix.
+4. **A repeated rejection is an incident, not noise.** 489 of 500 orders were refused for days and nobody noticed. Any
+   loop that retries an order every minute must escalate. Planned in [AUDIT_AND_PLAN.md](AUDIT_AND_PLAN.md) as P1-1.
+5. **Denominators matter.**
+   - Size on the equity of the account that trades, not on the sum of all accounts.
+   - A change of capital basis is a flow, not a loss.
+   - R is measured against the stop at entry.
+6. **Journals record what happened at the broker; the books may add rules on top.** The fill table must equal the
+   broker's executions (see the dust merge in `_apply_fill`).
+7. **Every bug gets a test that fails on the old code.** Verify it by stashing the fix
+   (`git stash push -- backend/app`) and running the test. A test with fallbacks (`a or b`) that passes either way does
+   not count.
+8. **Backtest, scan and live share one transformation path** (`strategies/profile.py`, `quant_ai/filters.py`
+   `apply_entry_block`). A rule added to one must be added to all, or it is a source of look-ahead or of a live/backtest
+   mismatch.
+9. **Negative statistics are not automatically bugs.**
+   - Exploration mode trades setups that failed validation, so its expectancy is expected to be negative.
+   - Costs on hourly crypto are about 0.45R per trade (`docs/report-crypto-exits.md`), so a clean stop is about −1.3R
+     net, not −1R.
+   - Separate execution defects from strategy edge before acting.
+
+## Where things are
+
+See [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md). The test interpreter is `/home/user/quant-ai-trader/.venv/bin/python`.
+The system `python` has no project dependencies.

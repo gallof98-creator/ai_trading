@@ -1,0 +1,37 @@
+# Regression tests
+
+## How to run
+
+The suite has 489 test cases and takes about 13 minutes:
+
+```bash
+cd backend && ../.venv/bin/python -m pytest -q -p no:warnings
+```
+
+To verify that a new test catches its bug, run it against the old code:
+
+```bash
+git stash push -- backend/app
+../.venv/bin/python -m pytest -q tests/... -k <name>     # must FAIL
+git stash pop
+../.venv/bin/python -m pytest -q tests/... -k <name>     # must PASS
+```
+
+## Protected invariants
+
+| Invariant | Tests |
+|---|---|
+| Starting profile (1,000 EUR, semi-automatic, 2%, live off) | `test_the_agreed_starting_configuration_is_unchanged` |
+| No look-ahead in strategies, features, regime | `tests/unit/test_strategies.py`, `test_quant_ai.py` (causality tests) |
+| One order per intent (idempotency, retries, lost answers) | `test_duplicate_signal_for_the_same_bar_cannot_create_a_second_order`, `test_transient_failures_are_retried_with_backoff_and_create_exactly_one_order`, `test_lost_response_is_reconciled_instead_of_resubmitted`, `test_an_order_whose_outcome_is_unknown_is_looked_up_and_blocks_new_entries_until_then`, `test_a_retry_refused_as_a_duplicate_finds_the_first_attempt_instead_of_losing_it` |
+| Closes are always sendable (lots, reserved shares, holdings) | `test_every_close_goes_out_in_whole_lots_whatever_produced_it`, `test_a_crypto_close_at_alpaca_is_sent_in_whole_lots_and_the_remainder_closes_with_it`, `test_a_position_smaller_than_one_lot_is_written_off_without_sending_an_order`, `test_the_close_button_frees_the_shares_the_stop_reserves_and_alpaca_accepts_the_sale` |
+| Journal equals broker executions | `test_the_fill_journal_keeps_what_the_broker_executed_while_the_books_close_the_remainder` |
+| Books follow actions taken at the broker | `test_a_position_closed_in_alpacas_own_app_is_booked_at_its_price_and_never_sold_again`, `test_a_partial_close_in_alpacas_app_keeps_the_rest_protected_and_an_own_position_is_adopted` |
+| Sizing on the trading account only | `test_positions_are_sized_on_the_capital_of_the_account_that_trades_not_on_all_accounts`, `test_position_size_keeps_the_loss_including_costs_within_the_risk_budget` |
+| Capital flows are not P&L | `tests/integration/test_capital_flows.py` |
+| Weaker evidence never on real money | `test_weaker_evidence_is_refused_by_the_engine_on_a_real_money_account_even_if_already_deployed`, `test_candidate_level_is_weaker_evidence_labelled_and_kept_to_paper_accounts` |
+| Real-money orders always need approval | `test_real_money_orders_wait_for_approval_even_in_auto_mode` |
+| Every endpoint requires authentication; viewers cannot mutate | `tests/security/test_auth.py` |
+| Measurement (FX at close, R, costs, shadow exits) | `tests/unit/test_trade_measurement.py` |
+
+The bug ↔ test map is in [BUG_HISTORY.md](BUG_HISTORY.md).

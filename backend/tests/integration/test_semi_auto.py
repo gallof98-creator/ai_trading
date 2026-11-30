@@ -955,3 +955,41 @@ def test_a_position_smaller_than_one_lot_is_written_off_without_sending_an_order
     assert rt.portfolio.qty(key) == 0 and rt.portfolio.trades[-1].exit_reason == "dust"
     assert rt.portfolio.reconcile() == []
     rt.live.stop()
+
+
+@pytest.mark.parametrize("reason", ["signal", "manual", "rebalance"])
+def test_every_close_goes_out_in_whole_lots_whatever_produced_it(tmp_path, reason):
+    """The lot rounding of closes sat in one exit path only (stops, targets, the Close button); a strategy's own exit,
+    the chart's close and a rebalance sale built their order from the unrounded holding. It is now enforced where every
+    order leaves the engine, at any venue."""
+    from app.domain.models import Order
+
+    held = 0.0099751234
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, held, held)
+    order = Order(id=rt.engine._new_id(), client_order_id=f"t:{reason}", broker_id="alpaca-paper", instrument_id=iid, side=Side.SELL,
+                  qty=held, reduce_only=True, strategy=key[2], reason=reason, created_at=rt.clock(), updated_at=rt.clock())
+    sent = rt.engine._submit(order, rt.clock())
+    assert sent.status.value == "submitted", sent.reason
+    assert float(next(o for o in fake.orders.values() if o["side"] == "sell")["qty"]) == pytest.approx(0.00997)
+    dust = order.model_copy(update={"id": rt.engine._new_id(), "client_order_id": f"t:{reason}:dust", "qty": 0.000004})
+    refused = rt.engine._submit(dust, rt.clock())
+    assert refused.status.value == "rejected" and "less than one lot" in refused.reason
+    assert len([o for o in fake.orders.values() if o["side"] == "sell"]) == 1
+    rt.live.stop()
+
+
+def test_the_fill_journal_keeps_what_the_broker_executed_while_the_books_close_the_remainder(tmp_path):
+    held = 0.0099751234
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, held, held)
+    rt.close_position("alpaca-paper", iid, None, "trader@example.com")
+    [sell] = [o for o in fake.orders.values() if o["side"] == "sell"]
+    fake.fill(sell["id"], 69_000.0)
+    rt.engine.poll_orders(rt.clock())
+    assert rt.portfolio.qty(key) == 0 and rt.portfolio.trades[-1].qty == pytest.approx(held)
+    from sqlalchemy import select
+
+    from app.database.models import FillRow
+    with rt.db.session() as s:
+        [row] = s.scalars(select(FillRow).where(FillRow.order_id == sell["client_order_id"].split(":")[0])).all()
+        assert float(row.qty) == pytest.approx(0.00997), "the fill table must match the broker's execution"
+    rt.live.stop()

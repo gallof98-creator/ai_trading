@@ -1,0 +1,41 @@
+# Known limitations
+
+These are accepted or not yet fixed. Each states its consequence and whether a fix is planned
+([AUDIT_AND_PLAN.md](AUDIT_AND_PLAN.md)).
+
+## Data and research
+
+- **Survivorship bias.** The stock universe is today's most active stocks. Backtests exclude companies that disappeared,
+  so results are optimistic to an unknown degree. A fix needs a delisted-securities source; none is planned.
+- **No demonstrated edge.** Most setups fail walk-forward validation.
+  - The crypto exit study (`docs/report-crypto-exits.md`) shows gross about −0.10R and costs about 0.45R per trade on
+    hourly crypto.
+  - No exit rule changes that by more than 0.08R.
+- **News filter is live only.** It is not in backtests, so validated results do not include it.
+- **Fundamentals** come from SEC XBRL (point in time). There is no Finnhub fundamentals source.
+
+## Execution
+
+- **Soft exits depend on the platform running.**
+  - Crypto at Alpaca and fractional shares have no resting stop at the broker.
+  - Stops are watched on live prices: streamed, or polled every 0.75–4 s.
+  - If the platform is down, those positions are unprotected. A critical alert is raised when no price arrives.
+- **Gaps.** A stop can fill far beyond its level, both in backtest (at the open) and live.
+- **Backtest stop fills are idealised.** A stop fills at its level plus half the spread and 1 bp. Live soft stops fill at
+  market after the trigger price was seen. Live stop slippage is not yet measured separately (plan P1-3).
+- **Order lookups.** An order with an unknown outcome blocks new entries on its instrument until the broker answers.
+- **Dust.** Coins below one lot stay at the broker after a close. They are written off from the books, not sold.
+
+## Measurement
+
+- Closed trades do not record the evidence level (validated, candidate or exploration) or the planned exit level. The
+  analytics cannot yet separate exploration losses from validated ones, nor execution slippage from strategy loss
+  (plan P1-2, P1-3).
+- The persisted state keeps the last 5,000 trades in the runtime blob. The `fills` table keeps all fills.
+
+## Architecture
+
+- `execution/runtime.py` (about 1,700 lines) and `execution/engine.py` (about 1,060 lines) concentrate many
+  responsibilities behind one lock. There are no correctness defects known from this, but it makes changes riskier
+  (plan P3-1).
+- The ECB rate feed is parsed with the standard XML parser (low risk: expat does not resolve external entities).
