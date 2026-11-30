@@ -41,6 +41,11 @@ class RiskLimits(BaseModel):
     crypto_factor_cap: bool = False
     crypto_max_same_direction: int = Field(3, ge=1, le=100)
     crypto_max_total_risk: float = Field(0.02, gt=0, le=0.5)
+    # A close the platform sends by itself (stop, target, strategy exit) that the broker refuses this many times in a row
+    # raises a critical alert, and is then retried only every `close_retry_backoff_minutes` instead of at every price:
+    # a refusal that repeats is a defect to look at, not noise. Closes asked for by a person are always sent.
+    close_retry_limit: int = Field(3, ge=1, le=100)
+    close_retry_backoff_minutes: float = Field(30.0, ge=1, le=1440)
     # block_new_risk: reject risk-increasing orders only (default, never liquidates)
     # cancel_open_orders: additionally cancel working orders
     # flatten_positions: additionally close positions - must be chosen explicitly by an admin

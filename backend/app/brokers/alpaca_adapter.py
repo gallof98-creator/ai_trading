@@ -14,11 +14,13 @@ exercised with real Alpaca credentials.
 """
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 
 import httpx
 import pandas as pd
 
+from ..core.logging import get_logger
 from ..domain.models import AccountBalance, AssetClass, Order, OrderStatus, OrderType, Position, Quote, Side
 from ..instruments.registry import InstrumentRegistry, market_of
 from ..live_trading.gate import LiveAuthorization, require_valid
@@ -40,6 +42,8 @@ _STATUS = {
 }
 _TYPE = {OrderType.MARKET: "market", OrderType.LIMIT: "limit", OrderType.STOP: "stop", OrderType.STOP_LIMIT: "stop_limit"}
 _TIMEFRAME = {"1m": "1Min", "5m": "5Min", "15m": "15Min", "30m": "30Min", "1h": "1Hour", "4h": "4Hour", "1d": "1Day", "1w": "1Week"}
+
+log = get_logger(__name__)
 
 
 class AlpacaAdapter(BrokerAdapter):
@@ -210,7 +214,32 @@ class AlpacaAdapter(BrokerAdapter):
             if symbol and symbol in self.assets and not self.registry.is_mapped(self.broker_id, inst.id):
                 self.registry.map_symbol(self.broker_id, inst.id, symbol)
                 added += 1
+            if symbol and symbol in self.assets:
+                self._apply_order_size_rules(inst, self.assets[symbol])
         return added
+
+    def _apply_order_size_rules(self, inst, asset: dict) -> None:
+        """Alpaca publishes, per crypto pair, the smallest order (`min_order_size`) and the step of quantities
+        (`min_trade_increment`). An order off them is refused at Alpaca. The instrument takes them where they are
+        STRICTER than its own: the lot is never made finer (very fine lots on large quantities lose float precision in
+        the lot check), and the minimum is never lowered."""
+        if inst.asset_class.value != "crypto":
+            return
+        try:
+            step = float(asset.get("min_trade_increment") or 0)
+            minimum = float(asset.get("min_order_size") or 0)
+        except (TypeError, ValueError):
+            log.warning("alpaca_order_size_rules_unreadable", symbol=asset.get("symbol"))
+            return
+        lot = inst.lot_size
+        if step > lot:
+            lot = step
+        min_qty = max(inst.min_qty or 0.0, minimum, lot)
+        if minimum > 0:  # the minimum must be a whole number of lots, rounded UP so that Alpaca's minimum is met
+            min_qty = max(min_qty, math.ceil(minimum / lot - 1e-9) * lot)
+        if lot != inst.lot_size or abs(min_qty - (inst.min_qty or 0.0)) > 1e-15:
+            self.registry.register(inst.model_copy(update={"lot_size": lot, "min_qty": round(min_qty, 12)}))
+            log.info("alpaca_order_size_rules", instrument_id=inst.id, lot_size=lot, min_qty=min_qty)
 
     @property
     def stale(self) -> bool:

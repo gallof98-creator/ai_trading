@@ -41,6 +41,10 @@ def metrics(trades: list[dict], min_sample: int) -> dict:
         "manual_close_share": sum(t.get("exit_reason") in MANUAL_REASONS for t in trades) / n if n else None,
         "avg_cost_quote": sum(costs) / n if n else None,
         "avg_est_spread_slippage_quote": _avg([t.get("est_cost_quote") or 0.0 for t in trades]),
+        # Execution against the planned level (stop or target), in R: negative = filled worse than planned.
+        "with_slippage": len([t for t in trades if t.get("slippage_r") is not None]),
+        "avg_slippage_r": _avg([t["slippage_r"] for t in trades if t.get("slippage_r") is not None]),
+        "worst_slippage_r": min([t["slippage_r"] for t in trades if t.get("slippage_r") is not None], default=None),
         "insufficient_sample": n < min_sample,
     }
     # Below the minimum sample a win rate is noise: it is not shown.

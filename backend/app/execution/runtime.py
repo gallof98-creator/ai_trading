@@ -347,6 +347,15 @@ class TradingRuntime:
 
         self.portfolio.timeframe_of = timeframe_of
 
+        def evidence_of(key) -> str:
+            if str(key[2]).startswith("manual"):
+                return "manual"  # opened by a person (chart, broker app): no validation behind it
+            # Only the opportunity scan records a level. A strategy a person deployed is "deployment": not assumed validated
+            # here (entry_block keeps treating it as validated, which is the cautious rule for gating, not for statistics).
+            return self.evidence.get(self.evidence_key(*key)) or "deployment"
+
+        self.portfolio.evidence_of = evidence_of
+
     FRACTION = 0.0001  # smallest share quantity when fractional shares are on
 
     def _apply_share_lots(self) -> None:

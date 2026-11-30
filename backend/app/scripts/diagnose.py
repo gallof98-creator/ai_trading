@@ -107,6 +107,10 @@ def main() -> None:
         problems.append(f"KILL SWITCH engaged: {st['kill_switch']}")
     for name, b in (st.get("breakers") or {}).items():
         problems.append(f"circuit breaker '{name}' tripped since {b.get('since')}: {b}")
+    for c in risk.get("refused_closes") or []:
+        (problems if c.get("held_back") else notes).append(
+            f"close of {c['instrument_id']} ({c['strategy']}, {c['broker_id']}) refused {c['refusals']} time(s) in a row"
+            f"{', now retried only after a pause' if c.get('held_back') else ''}: {c.get('last_reason', '')[:160]}")
 
     # ---- portfolio and brokers
     ov = get("/api/overview") or {}
@@ -146,11 +150,20 @@ def main() -> None:
     rejected = Counter((o.get("reason") or "").split(" | ")[-1][:120] for o in orders if o.get("status") == "rejected")
     for reason, n in rejected.most_common(6):
         notes.append(f"rejected {n} x {reason}")
+    # The same instrument refused again and again is a loop, whatever the reason (see BUG-2026-11-26).
+    per_instrument = Counter((o.get("instrument_id"), o.get("side")) for o in orders if o.get("status") == "rejected")
+    for (iid, side), n in per_instrument.most_common(10):
+        if n >= 5:
+            problems.append(f"{side} {iid} rejected {n} times in the last {len(orders)} orders: a repeating refusal")
     if orders and by_status.get("rejected", 0) > 0.5 * len(orders):
         problems.append(f"{by_status['rejected']} of the last {len(orders)} orders were rejected (reasons below)")
     old_open = [o for o in orders if o.get("status") in ("submitted", "partially_filled") and (_age_minutes(o.get("updated_at")) or 0) > 24 * 60]
     if old_open:
         problems.append(f"{len(old_open)} orders working for more than a day: " + ", ".join(f"{o['instrument_id']} {o['side']} {o.get('reason', '')[:40]}" for o in old_open[:5]))
+
+    lv = get("/api/analytics/trades?by=evidence_level") or {}
+    for r in lv.get("rows", []):
+        notes.append(f"  evidence {r.get('evidence_level')}: {r.get('trades')} trades, net {round(r.get('pnl_base') or 0, 2)}, R {r.get('expectancy_r')}")
 
     # ---- notifications
     notes_raw = (get("/api/notifications?limit=200") or {}).get("items", [])
@@ -169,6 +182,10 @@ def main() -> None:
                      f"manual exits {t.get('manual_close_share')}, without FX {t.get('without_fx')}")
         for r in an.get("rows", []):
             notes.append(f"  exit {r.get('exit_reason')}: {r.get('trades')} trades, net {round(r.get('pnl_base') or 0, 2)}, R {r.get('expectancy_r')}")
+        t_all = an.get("total") or {}
+        if t_all.get("with_slippage"):
+            notes.append(f"exits against their planned level: {t_all['with_slippage']} trades, average {t_all.get('avg_slippage_r')} R, "
+                         f"worst {t_all.get('worst_slippage_r')} R")
         sh = an.get("shadow") or {}
         if sh.get("manual_trades"):
             notes.append(f"shadow exits: {sh.get('status')}; your exits total R {sh.get('actual_total_r')}, system's {sh.get('shadow_total_r')}")

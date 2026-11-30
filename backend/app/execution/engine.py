@@ -138,6 +138,8 @@ class TradingEngine:
         self.orders: dict[str, Order] = {}
         self._client_ids: dict[str, str] = {}  # client order id -> order id (duplicate-order guard)
         self._entry_protection: dict[str, tuple[Key, tuple]] = {}
+        # Automatic closes refused by the broker, per slice: [refusals in a row, last attempt, last reason] (see _close_slice)
+        self._close_refusals: dict[Key, list] = {}
         self.protections: dict[Key, Protection] = {}
         self.approvals: dict[str, PendingApproval] = {}
         self._n = 0
@@ -178,12 +180,46 @@ class TradingEngine:
         """Orders still working. Kept as an index: scanning every order ever recorded on each bar made long backtests slow."""
         return list(self._open.values())
 
+    MANUAL_CLOSES = ("closed_by_user", "manual", "emergency")  # asked for by a person or the emergency policy: never held back
+
+    def _is_automatic_close(self, order: Order) -> bool:
+        return order.reduce_only and not (order.reason or "").startswith(self.MANUAL_CLOSES)
+
     def _reject(self, order: Order, reason: str, ts: datetime, alert: bool = True) -> Order:
         rejected = order.model_copy(update={"status": OrderStatus.REJECTED, "reason": f"{order.reason or ''} | rejected: {reason}".strip(" |"),
                                             "updated_at": ts})
+        if self._is_automatic_close(order):
+            alert = self._close_refused((order.broker_id, order.instrument_id, order.strategy), order, reason, ts) and alert
         if alert:
             self.journal.alert(ts, "order_rejected", "warning", f"Order rejected: {order.side.value} {order.qty:g} {order.instrument_id}", reason)
         return self._record(rejected)
+
+    def _close_refused(self, key: Key, order: Order, reason: str, ts: datetime) -> bool:
+        """Count a refused automatic close. Returns whether the ordinary warning should still be raised (only for the
+        first refusals: once the limit is reached one critical alert replaces them)."""
+        limit = self._limits().close_retry_limit
+        entry = self._close_refusals.setdefault(key, [0, ts, ""])
+        entry[0], entry[1], entry[2] = entry[0] + 1, ts, reason
+        if entry[0] == limit:
+            backoff = self._limits().close_retry_backoff_minutes
+            self.journal.alert(ts, "execution", "critical", f"Close of {key[1]} refused {limit} times in a row: position may be unprotected",
+                               f"{order.side.value} {order.qty:g} {key[1]} ({key[2]}), last refusal: {reason}. The platform now retries only every "
+                               f"{backoff:g} minutes. Check the position at {key[0]}; the Close button still sends at once.")
+        return entry[0] < limit
+
+    def close_held_back(self, key: Key, ts: datetime) -> bool:
+        """Whether an automatic close of this slice waits: refused `close_retry_limit` times in a row, and the last attempt
+        was less than `close_retry_backoff_minutes` ago."""
+        entry = self._close_refusals.get(key)
+        limits = self._limits()
+        return bool(entry and entry[0] >= limits.close_retry_limit
+                    and (ts - entry[1]).total_seconds() < limits.close_retry_backoff_minutes * 60)
+
+    def refused_closes(self) -> list[dict]:
+        """Slices whose automatic close keeps being refused (for the dashboard and the health report)."""
+        limit = self._limits().close_retry_limit
+        return [{"broker_id": k[0], "instrument_id": k[1], "strategy": k[2], "refusals": n, "last_attempt": last.isoformat(), "last_reason": why,
+                 "held_back": n >= limit} for k, (n, last, why) in self._close_refusals.items() if self.portfolio.qty(k) != 0]
 
     # ------------------------------------------------------------------ market events (simulated venues)
     def on_bar_open(self, instrument_id: str, ts: datetime, open_: float, volume: float, delta: pd.Timedelta) -> None:
@@ -280,15 +316,16 @@ class TradingEngine:
         reason = (order.reason or "").split(" | ")[0] or None
         key: Key = (fill.broker_id, fill.instrument_id, fill.strategy)
         prot_before = self.protections.get(key)
+        self._close_refusals.pop(key, None)  # the broker executes on this slice again: the count starts over
         booked = fill
         if order.reduce_only and not order.is_open and not (order.reason or "").startswith("partial_take_profit"):
             # A close sent for whole lots leaves the remainder below one lot (crypto fee taken in coins): no venue can sell
             # it, so it closes in the books with this fill, at the same price, as one trade.
             held, inst = self.portfolio.qty(key), self.registry.get(fill.instrument_id)
             rest = abs(held) - fill.qty
-            if inst.asset_class.value == "crypto" and held * fill.side.sign < 0 and 1e-12 < rest < inst.lot_size - 1e-12:
+            if inst.asset_class.value == "crypto" and held * fill.side.sign < 0 and 1e-12 < rest < inst.smallest_order - 1e-12:
                 booked = fill.model_copy(update={"qty": abs(held)})
-        trade = self.portfolio.on_fill(booked, reason)
+        trade = self.portfolio.on_fill(booked, reason, self._planned_exit(key, reason, fill, prot_before))
         self.journal.fill(fill, reason)  # the journal keeps what the broker actually executed
         if trade is not None and self.on_trade_closed is not None:
             self.on_trade_closed(trade, prot_before)  # e.g. the shadow exit of a manual close (analytics)
@@ -317,6 +354,23 @@ class TradingEngine:
                 gone = self.approvals.pop(aid)
                 self._record(gone.order.model_copy(update={"status": OrderStatus.CANCELLED, "updated_at": fill.ts,
                                                            "reason": f"{gone.order.reason} | position already closed"}))
+
+    def _planned_exit(self, key: Key, reason: str | None, fill: Fill, prot: Protection | None) -> float | None:
+        """The price a closing fill was meant to happen at: the stop as it stood when it fired, or the take-profit price.
+        For a one-cancels-other exit, whichever of the two the fill is nearer to. None for exits without a planned level
+        (strategy signal, a person's close, a fill that opens or adds)."""
+        s = self.portfolio.slices.get(key)
+        if prot is None or s is None or s.qty * fill.side.sign >= 0:
+            return None
+        target = s.avg_price + prot.direction * prot.take_profit_distance if prot.take_profit_distance else None
+        if reason in ("stop_loss", "trailing_stop"):
+            return prot.stop_price
+        if reason == "take_profit":
+            return target
+        if reason == "take_profit_or_stop":
+            levels = [lvl for lvl in (prot.stop_price, target) if lvl is not None]
+            return min(levels, key=lambda lvl: abs(lvl - fill.price)) if levels else None
+        return None
 
     # ------------------------------------------------------------------ protective orders
     def _cancel(self, order: Order | None, ts: datetime) -> None:
@@ -487,11 +541,13 @@ class TradingEngine:
         for o in self.open_orders():
             if o.reduce_only and o.type is OrderType.MARKET and (o.broker_id, o.instrument_id, o.strategy) == key:
                 return o
+        if not reason.startswith(self.MANUAL_CLOSES) and self.close_held_back(key, ts):
+            return None  # refused again and again: retried only after the back-off (a critical alert was raised)
         inst = self.registry.get(instrument_id)
         # A crypto broker taking its fee in coins leaves holdings that are not a multiple of the lot: the close is sent for
         # the whole lots (a venue refuses anything else) and a remainder below one lot, which no venue can sell, is written off.
         lots = inst.round_qty(abs(qty))
-        if lots <= 0:
+        if lots < inst.smallest_order - 1e-12:
             return self._write_off_dust(key, ts)
         oid = self._new_id()
         order = Order(id=oid, client_order_id=f"{oid}:{reason}", broker_id=broker_id, instrument_id=instrument_id,
@@ -726,6 +782,8 @@ class TradingEngine:
     def _submit(self, order: Order, ts: datetime) -> Order:
         sent = self._submit_inner(order, ts)
         key: Key = (order.broker_id, order.instrument_id, order.strategy)
+        if order.reduce_only and sent.status is not OrderStatus.REJECTED:
+            self._close_refusals.pop(key, None)  # accepted: the run of refusals is over
         if (order.reduce_only and order.type is OrderType.MARKET and sent.status is OrderStatus.REJECTED and self.portfolio.qty(key) != 0
                 and key in self.protections and self.protections[key].stop_order is None and self.protections[key].target_order is None):
             self._place_protection(key, self.protections[key], ts)  # the close failed: the position gets its stop back
@@ -749,9 +807,9 @@ class TradingEngine:
             # a multiple of the lot. What is left below one lot closes in the books with the fill (see _apply_fill).
             inst = self.registry.get(order.instrument_id)
             lots = inst.round_qty(order.qty)
-            if lots <= 0:
+            if lots < inst.smallest_order - 1e-12:
                 self._entry_protection.pop(order.id, None)
-                return self._reject(order, f"less than one lot ({inst.lot_size:g}) to close: no venue accepts it; nothing was sent", ts)
+                return self._reject(order, f"less than the smallest order ({inst.smallest_order:g}) to close: no venue accepts it; nothing was sent", ts)
             if lots != order.qty:
                 order = order.model_copy(update={"qty": lots})
                 self._record(order)
@@ -763,7 +821,8 @@ class TradingEngine:
         if order.reduce_only:
             covered = self._broker_holding(order, adapter, ts)
             if covered is not None:
-                covered = self.registry.get(order.instrument_id).round_qty(covered)  # only whole lots can be sold
+                covered = inst.round_qty(covered)  # only whole lots can be sold, and nothing below the smallest order
+                covered = covered if covered >= inst.smallest_order - 1e-12 else 0.0
             if covered is not None and covered <= 0:
                 # Nothing left to close at the broker (the user closed it there): sending would open the opposite position.
                 self._entry_protection.pop(order.id, None)

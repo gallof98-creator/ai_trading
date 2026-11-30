@@ -68,6 +68,13 @@ class ClosedTrade:
     r_multiple: float | None = None   # pnl_net_quote / initial_risk_quote
     shadow: dict | None = None        # for manual closes: the exit the system would have made (see analytics.shadow)
     risk_source: str | None = None    # how the initial risk was known: None = recorded at entry; else how it was reconstructed
+    # The evidence the entry rested on: validated / candidate / exploration (setups traded on paper only), manual. None:
+    # recorded before this existed. Results are judged per level: exploration is EXPECTED to lose after costs.
+    evidence_level: str | None = None
+    # The level the exit was planned at (the stop at the moment it fired, or the take-profit price) and how far the fill
+    # was from it, in R (per unit, signed: negative = worse than planned). None when the exit had no planned level.
+    planned_exit: float | None = None
+    slippage_r: float | None = None
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -106,6 +113,7 @@ class PortfolioEngine:
         # behind a position, and currencies to price through another one (assumptions, from the analytics settings).
         self.cost_bps: Callable[[Instrument], float] = lambda inst: 0.0
         self.timeframe_of: Callable[[Key], str | None] = lambda key: None
+        self.evidence_of: Callable[[Key], str | None] = lambda key: None
         self.fx_aliases: dict[str, str] = {}
         self.discrepancies: list[str] = []
 
@@ -156,7 +164,7 @@ class PortfolioEngine:
         s = self.slices.get(key)
         return s.qty if s else 0.0
 
-    def on_fill(self, fill: Fill, reason: str | None = None) -> ClosedTrade | None:
+    def on_fill(self, fill: Fill, reason: str | None = None, planned_exit: float | None = None) -> ClosedTrade | None:
         inst = self.registry.get(fill.instrument_id)
         key: Key = (fill.broker_id, fill.instrument_id, fill.strategy)
         signed = fill.side.sign * fill.qty
@@ -190,7 +198,10 @@ class PortfolioEngine:
                             pnl_net_quote=net, pnl_base=net * factor if factor is not None else None,
                             initial_stop_distance=s.initial_stop_distance, initial_risk_quote=risk,
                             initial_risk_base=risk * factor if risk is not None and factor is not None else None,
-                            r_multiple=net / risk if risk else None)
+                            r_multiple=net / risk if risk else None,
+                            evidence_level=self.evidence_of(key), planned_exit=planned_exit,
+                            slippage_r=((fill.price - planned_exit) * direction / s.initial_stop_distance
+                                        if planned_exit is not None and s.initial_stop_distance else None))
         self.trades.append(trade)
         s.funding -= funding
         s.entry_commission -= entry_share
@@ -406,7 +417,7 @@ class PortfolioEngine:
     def residual_below_lot(inst, internal: float, reported: float) -> bool:
         """Crypto coins left at the broker after the books closed the position, fewer than one lot: no venue can sell
         them (the fee was taken in coins), so they are not a discrepancy."""
-        return (inst.asset_class is AssetClass.CRYPTO and abs(internal) < 1e-12 and 0 < abs(reported) < inst.lot_size - 1e-12)
+        return (inst.asset_class is AssetClass.CRYPTO and abs(internal) < 1e-12 and 0 < abs(reported) < inst.smallest_order - 1e-12)
 
     FEE_IN_KIND_MAX = 0.01  # crypto venues charge at most a fraction of a percent; anything larger is a real discrepancy
 

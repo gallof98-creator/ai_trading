@@ -132,7 +132,8 @@ class Autopilot:
     def _alpaca(self) -> dict | None:
         try:
             found = self.rt._provider_credentials("alpaca")
-        except Exception:
+        except Exception as exc:  # the key store cannot be read: say so (type only, never the content), do not pass it off as "no key"
+            log.error("alpaca_credentials_unreadable", error_type=type(exc).__name__)
             return None
         return found[0] if found and found[0].get("api_key") and found[0].get("api_secret") else None
 

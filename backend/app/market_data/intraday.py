@@ -74,7 +74,8 @@ class IntradayData:
     def _client(self, group: str, min_interval: float = 0.35) -> AlpacaBars | None:
         try:
             found = self.rt._provider_credentials("alpaca")
-        except Exception:  # e.g. the vault key is missing: treated as "no key", never logged with its content
+        except Exception as exc:  # e.g. the vault key is missing: treated as "no key", logged by type only (never its content)
+            log.error("alpaca_credentials_unreadable", error_type=type(exc).__name__)
             found = None
         key, secret = (found[0].get("api_key", ""), found[0].get("api_secret", "")) if found else ("", "")
         if group == "stocks" and not (key and secret):

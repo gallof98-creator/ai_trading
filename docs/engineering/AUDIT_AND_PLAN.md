@@ -78,6 +78,10 @@ Each item ends with a regression test and an update of BUG_HISTORY.
 - Fill journal equal to the broker's executions.
 - Engineering memory (`docs/engineering/`).
 
+### Done 30 November (second change)
+
+P1-1 to P1-5. Details in BUG_HISTORY ("IMPROVEMENT-2026-11-30b"). The next items are P2-1 to P3-1 below.
+
 ### Next
 
 | # | Prio | Item | Why | Acceptance |

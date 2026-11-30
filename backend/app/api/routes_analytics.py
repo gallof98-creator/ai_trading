@@ -13,7 +13,7 @@ from .deps import get_runtime, require_role
 router = APIRouter(prefix="/api/analytics", tags=["trade analytics"])
 viewer = require_role(Role.VIEWER)
 trader = require_role(Role.TRADER)
-GROUPS = {"asset_class", "strategy", "exit_reason", "instrument_id", "broker_id", "timeframe"}
+GROUPS = {"asset_class", "strategy", "exit_reason", "instrument_id", "broker_id", "timeframe", "evidence_level"}
 
 
 @router.get("/trades")

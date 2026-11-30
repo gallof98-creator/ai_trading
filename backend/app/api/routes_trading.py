@@ -323,7 +323,8 @@ def tick(_: User = Depends(trader), rt: TradingRuntime = Depends(get_runtime)) -
 def risk(_: User = Depends(viewer), rt: TradingRuntime = Depends(get_runtime), session: Session = Depends(get_session)) -> dict:
     with rt.lock:
         limits = rt.user_settings.risk
-        out = {"status": rt.risk.status(), "limits": limits.model_dump(), "utilisation": None}
+        out = {"status": rt.risk.status(), "limits": limits.model_dump(), "utilisation": None,
+               "refused_closes": rt.engine.refused_closes()}
         if rt.brokers.all():
             try:
                 ov = rt.overview()

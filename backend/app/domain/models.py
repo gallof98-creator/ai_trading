@@ -87,6 +87,12 @@ class Instrument(BaseModel):
         steps = int(abs(qty) / self.lot_size + 1e-6)  # tolerance for binary floating point (e.g. 0.3 / 0.1)
         return round(steps * self.lot_size, 12) * (1 if qty >= 0 else -1)
 
+    @property
+    def smallest_order(self) -> float:
+        """The smallest quantity any order may have: one lot, or the venue's minimum when larger. Less than this cannot
+        be traded at all (it is "dust")."""
+        return max(self.lot_size, self.min_qty or 0.0)
+
     def is_lot_multiple(self, qty: float) -> bool:
         steps = abs(qty) / self.lot_size
         return abs(steps - round(steps)) < 1e-6

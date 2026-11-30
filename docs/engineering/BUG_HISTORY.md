@@ -12,6 +12,51 @@ Severity:
 - **P1**: trading blocked or misleading figures.
 - **P2**: performance or usability.
 
+## IMPROVEMENT-2026-11-30b · P1 · Repeated refusals escalate; trades record evidence and exit slippage; Alpaca order minimums
+
+This entry covers plan items P1-1 to P1-5 (see AUDIT_AND_PLAN.md).
+
+**P1-1 · Repeated refusals escalate.**
+- An automatic close (stop, target, strategy exit) refused `close_retry_limit` times in a row (default 3) raises one
+  critical alert. It is then retried only every `close_retry_backoff_minutes` (default 30), instead of at every price.
+- A person's close is never held back and is not counted.
+- An accepted close or any fill on the slice resets the count.
+- Stuck closes appear in `/api/risk` (`refused_closes`) and in the health report.
+- The count is kept in memory only: after a restart, the alert comes again after N refusals.
+- Test: `test_a_close_refused_again_and_again_raises_one_critical_alert_and_is_then_retried_only_after_a_pause`.
+
+**P1-2 · Evidence level on trades.** Each closed trade records `evidence_level`:
+- validated, candidate or exploration, from the opportunity scan;
+- `deployment` for a strategy a person deployed (not claimed to be validated);
+- `manual` for a position opened by hand.
+
+It is available as an analytics grouping. Older trades show "unknown". Tests:
+- `test_each_trade_records_its_evidence_level_and_the_slippage_of_its_exit_against_the_planned_level`;
+- `test_trades_recorded_before_these_fields_existed_load_and_report_as_unknown`.
+
+**P1-3 · Exit slippage.**
+- Each stop or take-profit exit records `planned_exit` (the stop when it fired, or the target) and
+  `slippage_r = (fill − planned) × direction / initial stop distance`. Negative means worse than planned.
+- The analytics show the average and the worst.
+- Hand-checked: stop 67,000, fill 66,800, 1R = 1,000 gives −0.2R; the trade's R is −1.2.
+- Test: `test_a_take_profit_records_its_target_and_a_position_opened_by_hand_is_labelled_manual`.
+
+**P1-4 · Alpaca's per-pair order rules.**
+- `min_order_size` and `min_trade_increment` are read from Alpaca's asset list. The stricter of each is adopted.
+- The lot is never made finer: a lot like 1e-9 on quantities like 215,914 would exceed float precision in
+  `is_lot_multiple`.
+- `Instrument.smallest_order` = max(lot, minimum) is now the single "dust" threshold for closes, the books' remainder and
+  reconciliation.
+- `FakeAlpaca` refuses orders below the minimum.
+- Test: `test_alpacas_per_pair_minimum_order_is_adopted_and_a_holding_below_it_is_written_off_not_retried`.
+
+**P1-5 · Health report.**
+- Repeated refusals are grouped per instrument and side.
+- Stuck closes and the trade split by evidence level are shown, with exit slippage.
+- A vault error is logged as `alpaca_credentials_unreadable` (exception type only) instead of passing for "no key".
+
+All new tests fail on the previous code (verified).
+
 ## BUG-2026-11-30 · P1 · Lot rounding enforced in only one exit path (follow-up of BUG-2026-11-26)
 
 - **Found by:** a self-audit after the 11-26 fix, searching for the same pattern.

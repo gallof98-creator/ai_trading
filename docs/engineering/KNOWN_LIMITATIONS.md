@@ -22,15 +22,18 @@ These are accepted or not yet fixed. Each states its consequence and whether a f
   - If the platform is down, those positions are unprotected. A critical alert is raised when no price arrives.
 - **Gaps.** A stop can fill far beyond its level, both in backtest (at the open) and live.
 - **Backtest stop fills are idealised.** A stop fills at its level plus half the spread and 1 bp. Live soft stops fill at
-  market after the trigger price was seen. Live stop slippage is not yet measured separately (plan P1-3).
+  market after the trigger price was seen. Live slippage against the planned level is now measured on each trade
+  (`slippage_r`), but the backtest does not yet use it (plan P2-1).
 - **Order lookups.** An order with an unknown outcome blocks new entries on its instrument until the broker answers.
-- **Dust.** Coins below one lot stay at the broker after a close. They are written off from the books, not sold.
+- **Dust.** Coins below the smallest order (one lot, or Alpaca's per-pair minimum when larger) stay at the broker after a
+  close. They are written off from the books, not sold.
 
 ## Measurement
 
-- Closed trades do not record the evidence level (validated, candidate or exploration) or the planned exit level. The
-  analytics cannot yet separate exploration losses from validated ones, nor execution slippage from strategy loss
-  (plan P1-2, P1-3).
+- Evidence level and exit slippage are recorded only on trades closed from 30 November 2026. Earlier trades show
+  "unknown" and cannot be reclassified reliably.
+- Exit slippage is measured for stop and take-profit exits only. Strategy-signal exits have no planned level.
+- The count of refused closes (P1-1) is kept in memory. A restart starts it over.
 - The persisted state keeps the last 5,000 trades in the runtime blob. The `fills` table keeps all fills.
 
 ## Architecture

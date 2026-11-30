@@ -254,6 +254,9 @@ class FakeAlpaca:
         """What real Alpaca refuses: selling (or buying back) more than is free, because open orders on the same side
         reserve the shares; turning a position the other way in one order; shorting what is not easy to borrow."""
         sym, side, qty = body["symbol"], body["side"], float(body["qty"])
+        rules = next((a for a in self.assets if a["symbol"] == sym), {})
+        if rules.get("min_order_size") and qty < float(rules["min_order_size"]) - 1e-12:
+            return f"qty must be >= {rules['min_order_size']}"
         held = sum(float(p["qty"]) * (-1 if p.get("side") == "short" and float(p["qty"]) > 0 else 1) for p in self.positions if p["symbol"] == sym)
         working = [o for o in self.orders.values() if o["symbol"] == sym and o["status"] in ("accepted", "new", "partially_filled", "pending_cancel")]
         reserved = sum(float(o["qty"]) - float(o.get("filled_qty") or 0) for o in working if o["side"] == side)
@@ -909,11 +912,11 @@ def test_older_trades_get_their_base_pnl_risk_and_shadow_backfilled_where_the_da
     rt.live.stop()
 
 
-def crypto_at_alpaca(tmp_path, books_qty, broker_qty, price=68_000.0):
+def crypto_at_alpaca(tmp_path, books_qty, broker_qty, price=68_000.0, fake=None):
     """A bitcoin position at Alpaca whose quantity is not a multiple of the lot: Alpaca took its fee in coins."""
     from app.portfolio.engine import Slice
 
-    fake = FakeAlpaca()
+    fake = fake or FakeAlpaca()
     rt = alpaca_runtime(tmp_path, fake)
     iid = "CRYPTO:BTC/USD"
     rt.registry.register(Instrument(id=iid, asset_class=AssetClass.CRYPTO, symbol="BTC/USD", base_currency="BTC", quote_currency="USD",
@@ -973,7 +976,7 @@ def test_every_close_goes_out_in_whole_lots_whatever_produced_it(tmp_path, reaso
     assert float(next(o for o in fake.orders.values() if o["side"] == "sell")["qty"]) == pytest.approx(0.00997)
     dust = order.model_copy(update={"id": rt.engine._new_id(), "client_order_id": f"t:{reason}:dust", "qty": 0.000004})
     refused = rt.engine._submit(dust, rt.clock())
-    assert refused.status.value == "rejected" and "less than one lot" in refused.reason
+    assert refused.status.value == "rejected" and "less than the smallest order" in refused.reason
     assert len([o for o in fake.orders.values() if o["side"] == "sell"]) == 1
     rt.live.stop()
 
@@ -992,4 +995,128 @@ def test_the_fill_journal_keeps_what_the_broker_executed_while_the_books_close_t
     with rt.db.session() as s:
         [row] = s.scalars(select(FillRow).where(FillRow.order_id == sell["client_order_id"].split(":")[0])).all()
         assert float(row.qty) == pytest.approx(0.00997), "the fill table must match the broker's execution"
+    rt.live.stop()
+
+
+def protect_softly(rt, key, stop, target_distance=None, stop_distance=1_000.0):
+    from app.execution.engine import Protection
+
+    rt.portfolio.set_initial_stop(key, stop_distance)
+    rt.engine.protections[key] = Protection(1, stop_distance, target_distance, None, stop_price=stop, soft_stop=True)
+
+
+def sell_attempts(fake):
+    return [r for r in fake.requests if r[0] == "POST" and r[1].endswith("/v2/orders") and (r[2] or {}).get("side") == "sell"]
+
+
+def test_a_close_refused_again_and_again_raises_one_critical_alert_and_is_then_retried_only_after_a_pause(tmp_path):
+    """BUG-2026-11-26 went unnoticed for days: the stop was refused at every price, about 100 times per position, with
+    only a warning each time. After `close_retry_limit` refusals in a row: one critical alert, then one attempt per
+    `close_retry_backoff_minutes`. The Close button is never held back."""
+    held = 0.01
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, held, held)
+    fake._refusal = lambda body: "asset BTC/USD is not active" if body["side"] == "sell" else None
+    protect_softly(rt, key, stop=67_000.0)
+    limits = rt.user_settings.risk
+    assert (limits.close_retry_limit, limits.close_retry_backoff_minutes) == (3, 30.0)
+    t0 = rt.clock()
+    for minute in range(10):                                     # the price stays below the stop for ten minutes
+        rt.engine.check_soft_exits(iid, 66_000.0, t0 + timedelta(minutes=minute))
+    assert len(sell_attempts(fake)) == 3, "refusals beyond the limit kept being sent every minute"
+    with rt.db.session() as s:
+        crit = [n for n in s.query(Notification) if n.severity == "critical" and "refused 3 times" in n.title]
+    assert len(crit) == 1
+    [stuck] = rt.engine.refused_closes()
+    assert stuck["held_back"] and stuck["refusals"] == 3 and "not active" in stuck["last_reason"]
+    rt.engine.check_soft_exits(iid, 66_000.0, t0 + timedelta(minutes=2 + 31))  # the pause is over: one more attempt
+    assert len(sell_attempts(fake)) == 4
+    rt.engine.check_soft_exits(iid, 66_000.0, t0 + timedelta(minutes=2 + 32))
+    assert len(sell_attempts(fake)) == 4
+    rt.now[0] = t0 + timedelta(minutes=34)
+    rt.close_position("alpaca-paper", iid, None, "trader@example.com")   # a person's close goes out at once, during the pause
+    assert len(sell_attempts(fake)) == 5
+    assert rt.engine.refused_closes()[0]["refusals"] == 4, "a person's close is not counted as an automatic refusal"
+    # Once the broker accepts a close, the count starts over.
+    fake._refusal = lambda body: None
+    rt.now[0] = t0 + timedelta(minutes=35)
+    [accepted] = rt.close_position("alpaca-paper", iid, None, "trader@example.com")
+    assert accepted.status.value == "submitted" and len(sell_attempts(fake)) == 6 and rt.engine.refused_closes() == []
+    rt.live.stop()
+
+
+def test_each_trade_records_its_evidence_level_and_the_slippage_of_its_exit_against_the_planned_level(tmp_path):
+    held = 0.01
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, held, held)
+    rt.evidence[rt.evidence_key(*key)] = "exploration"
+    protect_softly(rt, key, stop=67_000.0, stop_distance=1_000.0)   # entry 68,000, stop 67,000: 1R = 1,000 per coin
+    [order] = rt.engine.check_soft_exits(iid, 66_900.0, rt.clock())  # seen through the stop
+    sell = next(o for o in fake.orders.values() if o["side"] == "sell")
+    fake.fill(sell["id"], 66_800.0)                                    # filled 200 below the stop
+    rt.engine.poll_orders(rt.clock())
+    t = rt.portfolio.trades[-1]
+    assert t.exit_reason == "stop_loss" and t.evidence_level == "exploration"
+    assert t.planned_exit == pytest.approx(67_000.0) and t.slippage_r == pytest.approx(-0.2)   # (66,800 - 67,000) / 1,000
+    assert t.r_multiple == pytest.approx(-1.2)                                                 # hand check: 0.01 x -1,200 / (0.01 x 1,000)
+    report = rt.analytics.report(("evidence_level",))
+    [row] = report["rows"]
+    assert row["evidence_level"] == "exploration" and row["avg_slippage_r"] == pytest.approx(-0.2)
+    rt.live.stop()
+
+
+def test_a_take_profit_records_its_target_and_a_position_opened_by_hand_is_labelled_manual(tmp_path):
+    from app.portfolio.engine import Slice
+
+    held = 0.01
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, held, held)
+    protect_softly(rt, key, stop=67_000.0, target_distance=2_000.0)   # target 70,000
+    rt.engine.check_soft_exits(iid, 70_100.0, rt.clock())
+    sell = next(o for o in fake.orders.values() if o["side"] == "sell")
+    fake.fill(sell["id"], 70_050.0)
+    rt.engine.poll_orders(rt.clock())
+    t = rt.portfolio.trades[-1]
+    assert t.exit_reason == "take_profit" and t.planned_exit == pytest.approx(70_000.0) and t.slippage_r == pytest.approx(0.05)
+    assert t.evidence_level == "deployment", "a slice the scan did not open is not claimed to be validated"
+    manual = ("alpaca-paper", iid, "manual")
+    rt.portfolio.slices[manual] = Slice(0.01, 68_000.0, T0, 0.0)
+    fake.positions = [{"symbol": "BTC/USD", "qty": "0.01", "side": "long", "avg_entry_price": "68000", "current_price": "69000"}]
+    rt.close_position("alpaca-paper", iid, "manual", "trader@example.com")
+    sell = [o for o in fake.orders.values() if o["side"] == "sell"][-1]
+    fake.fill(sell["id"], 69_000.0)
+    rt.engine.poll_orders(rt.clock())
+    t = rt.portfolio.trades[-1]
+    assert t.evidence_level == "manual" and t.planned_exit is None and t.slippage_r is None
+    rt.live.stop()
+
+
+def test_trades_recorded_before_these_fields_existed_load_and_report_as_unknown(tmp_path):
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, 0.01, 0.01)
+    old = {"broker_id": "b", "instrument_id": iid, "strategy": "s", "direction": 1, "qty": 1.0, "entry_ts": T0.isoformat(),
+           "exit_ts": T0.isoformat(), "entry_price": 1.0, "exit_price": 2.0, "commission": 0.0, "pnl_quote": 1.0, "pnl": 0.9, "exit_reason": "signal"}
+    state = rt.portfolio.to_state()
+    state["trades"] = [old]
+    rt.portfolio.load_state(state)
+    assert rt.portfolio.trades[0].evidence_level is None and rt.portfolio.trades[0].slippage_r is None
+    [row] = rt.analytics.report(("evidence_level",))["rows"]
+    assert row["evidence_level"] == "unknown" and row["avg_slippage_r"] is None
+    rt.live.stop()
+
+
+
+def test_alpacas_per_pair_minimum_order_is_adopted_and_a_holding_below_it_is_written_off_not_retried(tmp_path):
+    """Alpaca publishes a minimum order and a quantity step per crypto pair and refuses orders below or off them. The
+    platform assumed 0.00001 for every pair. It now takes the stricter of the two, and a holding below the minimum
+    (which Alpaca would refuse to sell) is treated like one below the lot."""
+    fake = FakeAlpaca()
+    fake.assets = [a for a in fake.assets if a["symbol"] != "BTC/USD"] + [
+        {"symbol": "BTC/USD", "tradable": True, "shortable": False, "fractionable": True, "class": "crypto",
+         "min_order_size": "0.0001", "min_trade_increment": "0.000000001"}]
+    _, rt, iid, key = crypto_at_alpaca(tmp_path, 0.00005, 0.00005, fake=fake)
+    inst = rt.registry.get(iid)
+    assert inst.lot_size == 0.00001, "a finer step than the platform's lot is not adopted (float precision of the lot check)"
+    assert inst.min_qty == pytest.approx(0.0001) and inst.smallest_order == pytest.approx(0.0001)
+    assert fake._refusal({"symbol": "BTC/USD", "side": "sell", "qty": "0.00005"}).startswith("qty must be")   # Alpaca's rule
+    protect_softly(rt, key, stop=67_000.0)
+    rt.engine.check_soft_exits(iid, 66_000.0, rt.clock())
+    assert sell_attempts(fake) == [] and rt.portfolio.qty(key) == 0 and rt.portfolio.trades[-1].exit_reason == "dust"
+    assert rt.portfolio.reconcile() == [], "coins below Alpaca's minimum left at the broker are not a discrepancy"
     rt.live.stop()

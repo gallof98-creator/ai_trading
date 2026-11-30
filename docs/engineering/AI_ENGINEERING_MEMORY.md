@@ -46,20 +46,23 @@ when a real defect earned it.
    Alpaca refuses. `FakeAlpaca.strict` reproduces reserved shares, flips and borrowability. When a new Alpaca refusal is
    seen in production, add it to the fake first, then reproduce, then fix.
 4. **A repeated rejection is an incident, not noise.** 489 of 500 orders were refused for days and nobody noticed. Any
-   loop that retries an order every minute must escalate. Planned in [AUDIT_AND_PLAN.md](AUDIT_AND_PLAN.md) as P1-1.
+   loop that retries an order every minute must escalate. Implemented for automatic closes (`close_retry_limit`,
+   `refused_closes()`); apply the same idea to any new retry loop.
 5. **Denominators matter.**
    - Size on the equity of the account that trades, not on the sum of all accounts.
    - A change of capital basis is a flow, not a loss.
    - R is measured against the stop at entry.
-6. **Journals record what happened at the broker; the books may add rules on top.** The fill table must equal the
+6. **One threshold, one place.** "Too small to trade" is `Instrument.smallest_order` everywhere (closes, the books'
+   remainder, reconciliation). Never compare with `lot_size` directly for that purpose.
+7. **Journals record what happened at the broker; the books may add rules on top.** The fill table must equal the
    broker's executions (see the dust merge in `_apply_fill`).
-7. **Every bug gets a test that fails on the old code.** Verify it by stashing the fix
+8. **Every bug gets a test that fails on the old code.** Verify it by stashing the fix
    (`git stash push -- backend/app`) and running the test. A test with fallbacks (`a or b`) that passes either way does
    not count.
-8. **Backtest, scan and live share one transformation path** (`strategies/profile.py`, `quant_ai/filters.py`
+9. **Backtest, scan and live share one transformation path** (`strategies/profile.py`, `quant_ai/filters.py`
    `apply_entry_block`). A rule added to one must be added to all, or it is a source of look-ahead or of a live/backtest
    mismatch.
-9. **Negative statistics are not automatically bugs.**
+10. **Negative statistics are not automatically bugs.**
    - Exploration mode trades setups that failed validation, so its expectancy is expected to be negative.
    - Costs on hourly crypto are about 0.45R per trade (`docs/report-crypto-exits.md`), so a clean stop is about −1.3R
      net, not −1R.
