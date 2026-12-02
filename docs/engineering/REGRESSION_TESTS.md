@@ -2,7 +2,7 @@
 
 ## How to run
 
-The suite has 494 test cases and takes about 14 minutes:
+The suite has 500 test cases and takes about 14 minutes:
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q -p no:warnings
@@ -28,6 +28,9 @@ git stash pop
 | A repeating refusal escalates and stops hammering the broker | `test_a_close_refused_again_and_again_raises_one_critical_alert_and_is_then_retried_only_after_a_pause` |
 | Each trade says its evidence level and exit slippage; old trades still load | `test_each_trade_records_its_evidence_level_and_the_slippage_of_its_exit_against_the_planned_level`, `test_a_take_profit_records_its_target_and_a_position_opened_by_hand_is_labelled_manual`, `test_trades_recorded_before_these_fields_existed_load_and_report_as_unknown` |
 | Venue order minimums respected; a holding below them never loops | `test_alpacas_per_pair_minimum_order_is_adopted_and_a_holding_below_it_is_written_off_not_retried` |
+| Two strategies never hold opposite positions at a one-net-position broker; existing overlaps close internally | `test_closing_one_of_two_opposite_positions_at_a_one_net_position_broker_crosses_them_in_the_books`, `test_closing_the_larger_side_crosses_the_overlap_and_sells_only_what_the_broker_holds`, `test_no_strategy_opens_a_position_opposite_to_another_ones_at_a_one_net_position_broker` |
+| Shorts validated and proposed only where the trading account can open them | `test_shorts_are_validated_and_proposed_only_where_the_trading_account_can_open_them` |
+| The health report separates live problems from history | `tests/unit/test_diagnose.py` |
 | Journal equals broker executions | `test_the_fill_journal_keeps_what_the_broker_executed_while_the_books_close_the_remainder` |
 | Books follow actions taken at the broker | `test_a_position_closed_in_alpacas_own_app_is_booked_at_its_price_and_never_sold_again`, `test_a_partial_close_in_alpacas_app_keeps_the_rest_protected_and_an_own_position_is_adopted` |
 | Sizing on the trading account only | `test_positions_are_sized_on_the_capital_of_the_account_that_trades_not_on_all_accounts`, `test_position_size_keeps_the_loss_including_costs_within_the_risk_budget` |

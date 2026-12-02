@@ -1120,3 +1120,117 @@ def test_alpacas_per_pair_minimum_order_is_adopted_and_a_holding_below_it_is_wri
     assert sell_attempts(fake) == [] and rt.portfolio.qty(key) == 0 and rt.portfolio.trades[-1].exit_reason == "dust"
     assert rt.portfolio.reconcile() == [], "coins below Alpaca's minimum left at the broker are not a discrepancy"
     rt.live.stop()
+
+
+def opposite_slices_at_alpaca(tmp_path):
+    """The state of STOCK:CLS in the 2 December health report: rsi_momentum long 25.258 and rate_of_change short 2 in the
+    books. Alpaca keeps one net position, so it saw the "short" as a sale and holds long 23.258."""
+    from app.portfolio.engine import Slice
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    iid = "STOCK:AAPL"
+    long_key, short_key = ("alpaca-paper", iid, "rsi_momentum"), ("alpaca-paper", iid, "rate_of_change")
+    rt.portfolio.slices[long_key] = Slice(25.258, 200.0, T0, 0.0)
+    rt.portfolio.slices[short_key] = Slice(-2.0, 205.0, T0, 0.0)
+    rt.portfolio.mark(iid, 210.0, rt.clock())
+    fake.positions = [{"symbol": "AAPL", "qty": "23.258", "side": "long", "avg_entry_price": "199.6", "current_price": "210"}]
+    return fake, rt, iid, long_key, short_key
+
+
+def test_closing_one_of_two_opposite_positions_at_a_one_net_position_broker_crosses_them_in_the_books(tmp_path):
+    """The short's cover was refused 32 times ("no longer held at the broker": the broker is long), and the long's sale
+    was refused by Alpaca (25.258 requested, 23.258 held). The overlap is closed in the books, both sides at the current
+    price, with no order; the books' net position, which is what Alpaca holds, does not change."""
+    fake, rt, iid, long_key, short_key = opposite_slices_at_alpaca(tmp_path)
+    out = rt.engine._close_slice(short_key, "signal", rt.clock())
+    assert out.status.value == "cancelled" and "opposite position of another strategy" in out.reason
+    assert [o for o in fake.orders.values()] == [], "nothing is sent for a cross"
+    assert rt.portfolio.qty(short_key) == 0 and rt.portfolio.qty(long_key) == pytest.approx(23.258)
+    crosses = [t for t in rt.portfolio.trades if t.exit_reason == "internal_cross"]
+    assert {t.strategy for t in crosses} == {"rsi_momentum", "rate_of_change"} and all(t.exit_price == 210.0 for t in crosses)
+    assert sum(t.pnl_quote for t in crosses) == pytest.approx(2 * (210 - 200) + 2 * (205 - 210)), "each side keeps its own entry price"
+    assert rt.portfolio.reconcile() == [] and rt.engine.refused_closes() == []
+    rt.live.stop()
+
+
+def test_closing_the_larger_side_crosses_the_overlap_and_sells_only_what_the_broker_holds(tmp_path):
+    fake, rt, iid, long_key, short_key = opposite_slices_at_alpaca(tmp_path)
+    [close] = rt.close_position("alpaca-paper", iid, "rsi_momentum", "trader@example.com")
+    assert close.status.value == "submitted", close.reason
+    [sell] = [o for o in fake.orders.values() if o["side"] == "sell"]
+    assert float(sell["qty"]) == pytest.approx(23.258), "Alpaca refuses to sell more than it holds"
+    assert rt.portfolio.qty(short_key) == 0
+    fake.fill(sell["id"], 210.0)
+    fake.positions = []
+    rt.engine.poll_orders(rt.clock())
+    assert rt.portfolio.qty(long_key) == 0 and rt.portfolio.reconcile() == []
+    rt.live.stop()
+
+
+def test_no_strategy_opens_a_position_opposite_to_another_ones_at_a_one_net_position_broker(tmp_path):
+    from app.domain.models import Order
+
+    fake, rt, iid, long_key, short_key = opposite_slices_at_alpaca(tmp_path)
+    rt.portfolio.slices.pop(short_key)
+    fake.positions[0]["qty"] = "25.258"
+    entry = Order(id=rt.engine._new_id(), client_order_id="t:opp", broker_id="alpaca-paper", instrument_id=iid, side=Side.SELL, qty=3,
+                  strategy="rate_of_change", reason="signal", created_at=rt.clock(), updated_at=rt.clock())
+    refused = rt.engine._submit(entry, rt.clock())
+    assert refused.status.value == "rejected" and "opposite position" in refused.reason
+    assert [o for o in fake.orders.values() if o["side"] == "sell"] == []
+    # The internal paper account keeps one book per strategy: opposite positions there are fine.
+    from types import SimpleNamespace
+
+    from app.paper_trading.broker import _CAPS
+    assert not rt.engine._nets(SimpleNamespace(capabilities=_CAPS))
+    rt.live.stop()
+
+
+def test_shorts_are_validated_and_proposed_only_where_the_trading_account_can_open_them(tmp_path):
+    """DOGE short sales were refused 35 times: setups were validated long/short because shorts were allowed in the
+    settings, but Alpaca never opens a crypto short. The rule now lives in one place (`can_short`), asked by the
+    validation, the scan, the engine and the order check."""
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, 0.01, 0.01)
+    alpaca = rt.brokers.get("alpaca-paper")
+    assert not alpaca.can_short(rt.registry.get(iid))
+    assert alpaca.can_short(rt.registry.get("STOCK:AAPL"))          # shortable and easy to borrow
+    assert not alpaca.can_short(rt.registry.get("ETF:SPY"))         # listed as not shortable
+    def autopilot(**kw):
+        rt.user_settings = rt.user_settings.model_copy(update={"autopilot": rt.user_settings.autopilot.model_copy(update=kw)})
+
+    autopilot(allow_short=True, broker_id="alpaca-paper")
+    rt.autopilot._shorts_cache = {}
+    assert rt.autopilot.shorts_for(iid) is False and rt.autopilot.shorts_for("STOCK:AAPL") is True
+    autopilot(allow_short=False)
+    rt.autopilot._shorts_cache = {}
+    assert rt.autopilot.shorts_for("STOCK:AAPL") is False
+    rt.live.stop()
+
+
+def test_two_strategies_long_the_same_stock_at_alpaca_each_close_frees_only_its_own_reserved_shares(tmp_path):
+    """RC-7 check: Alpaca reserves shares per symbol for every resting exit. Closing one strategy's position cancels its
+    own stop and target, which frees exactly its shares; the other strategy keeps its protection."""
+    from app.execution.engine import Protection
+    from app.portfolio.engine import Slice
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake, fractional=False)
+    iid = "STOCK:AAPL"
+    a, b = ("alpaca-paper", iid, "ema_crossover"), ("alpaca-paper", iid, "macd")
+    rt.portfolio.slices[a] = Slice(10.0, 200.0, T0, 0.0)
+    rt.portfolio.slices[b] = Slice(5.0, 200.0, T0, 0.0)
+    rt.portfolio.mark(iid, 205.0, rt.clock())
+    fake.positions = [{"symbol": "AAPL", "qty": "15", "side": "long", "avg_entry_price": "200", "current_price": "205"}]
+    for key in (a, b):
+        rt.engine.protections[key] = Protection(1, 10.0, 20.0, None, stop_price=190.0)
+        rt.engine._place_protection(key, rt.engine.protections[key], rt.clock())
+    resting = [o for o in fake.orders.values() if o["status"] in ("new", "accepted")]
+    assert sorted(float(o["qty"]) for o in resting) == [5.0, 10.0]                     # one exit per strategy, all 15 reserved
+    [close] = rt.close_position("alpaca-paper", iid, "ema_crossover", "trader@example.com")
+    assert close.status.value == "submitted", close.reason
+    sells = [o for o in fake.orders.values() if o["type"] == "market" and o["side"] == "sell"]
+    assert len(sells) == 1 and float(sells[0]["qty"]) == 10
+    still = [o for o in fake.orders.values() if o["status"] in ("new", "accepted") and o["type"] != "market"]
+    assert [float(o["qty"]) for o in still] == [5.0], "the other strategy's exit must stay in place"
+    rt.live.stop()

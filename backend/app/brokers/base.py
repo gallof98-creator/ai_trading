@@ -123,6 +123,16 @@ class BrokerAdapter(ABC):
         reached the broker, so a retry cannot duplicate it."""
 
     # ---- capability checks ----
+    # A venue that turns a long into a short (or the reverse) with ONE order. Alpaca does not: the position must be closed
+    # first. At such venues two strategies can never hold opposite positions in one instrument (see TradingEngine).
+    flips_in_one_order: bool = True
+
+    def can_short(self, inst) -> bool:
+        """Whether a short position can be OPENED in this instrument here. The one place this is decided: the validation
+        (long-only otherwise), the scan, the engine and the order check all ask it, so a strategy is never validated with
+        shorts the account cannot take (override for venue rules)."""
+        return bool(self.capabilities.supports_short and inst.shortable)
+
     def instrument_reasons(self, order: Order) -> list[str]:
         """Adapter-specific instrument/size checks (override)."""
         return []

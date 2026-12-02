@@ -318,6 +318,15 @@ class AlpacaAdapter(BrokerAdapter):
         return Dataset(frame, DataKind.REALTIME, f"alpaca:{self.feed if not crypto else 'crypto'}")
 
     # ---- orders
+    flips_in_one_order = False  # Alpaca refuses an order that would turn a position the other way
+
+    def can_short(self, inst) -> bool:
+        """Alpaca: no short sales of crypto; stocks only when Alpaca lists them as shortable and easy to borrow."""
+        if inst.asset_class is AssetClass.CRYPTO or not super().can_short(inst):
+            return False
+        asset = self.assets.get(self._native(inst) or "", {})
+        return bool(asset.get("shortable", False)) and asset.get("easy_to_borrow") is not False
+
     def instrument_reasons(self, order: Order) -> list[str]:
         inst, asset, reasons = self.registry.get(order.instrument_id), self._asset(order.instrument_id), []
         if not asset or not asset.get("tradable", False):

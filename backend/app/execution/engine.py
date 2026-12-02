@@ -558,6 +558,67 @@ class TradingEngine:
             return self._reject(order, "risk engine refused a closing order", ts)
         return self._submit(order, ts)
 
+    def _book_without_broker(self, key: Key, qty: float, price: float, reason: str, ts: datetime) -> Order:
+        """Reduce a slice in the books by `qty` at `price` with NO order at the broker (dust, internal cross). Recorded as
+        a filled order labelled with its reason, so the order history explains every change of the books."""
+        oid = self._new_id()
+        side = Side.SELL if self.portfolio.qty(key) > 0 else Side.BUY
+        order = Order(id=oid, client_order_id=f"{oid}:{reason}", broker_id=key[0], instrument_id=key[1], side=side, qty=qty,
+                      status=OrderStatus.FILLED, filled_qty=qty, avg_fill_price=price, reduce_only=True, strategy=key[2],
+                      is_simulated=False, reason=reason, created_at=ts, updated_at=ts)
+        self._client_ids[order.client_order_id] = oid
+        self._record(order)
+        self._apply_fill(Fill(order_id=oid, broker_id=key[0], instrument_id=key[1], side=side, qty=qty, price=price,
+                              commission=0.0, ts=ts, strategy=key[2]), order)
+        return order
+
+    @staticmethod
+    def _nets(adapter) -> bool:
+        """The venue keeps ONE net position per instrument AND refuses to turn it the other way in one order (Alpaca).
+        There, opposite positions of two strategies cannot be held or closed by orders: they are prevented, and an existing
+        overlap is closed in the books. A netting venue that flips in one order (perpetual swaps) handles them by dropping
+        the native reduce-only flag (see _for_broker), as before."""
+        caps = adapter.capabilities
+        return not caps.is_simulated and not caps.per_strategy_positions and not getattr(adapter, "flips_in_one_order", True)
+
+    def _opposite_slices(self, broker_id: str, instrument_id: str, strategy: str | None, sign: int) -> list[Key]:
+        """Other strategies' slices on the same instrument and account whose direction is opposite to `sign`."""
+        return [k for k, s in self.portfolio.slices.items()
+                if k[0] == broker_id and k[1] == instrument_id and k[2] != strategy and s.qty * sign < 0]
+
+    def _cross_internally(self, order: Order, ts: datetime) -> float:
+        """At a netting venue, two strategies holding opposite positions in the same instrument are, at the broker, one
+        smaller net position: the broker never saw the short (or long) of one of them. Closing either by an order would be
+        judged against that net position (refused, or turned into a different position). The overlap is therefore closed
+        IN THE BOOKS, both sides at the current price, with no order: the books' net position, which is what the broker
+        holds, does not change. Returns the quantity crossed; what is left of the close goes to the broker."""
+        key: Key = (order.broker_id, order.instrument_id, order.strategy)
+        own = self.portfolio.qty(key)
+        price = self.portfolio.prices.get(order.instrument_id)
+        if own == 0 or not price:
+            return 0.0
+        sign = 1 if own > 0 else -1
+        left, crossed = min(order.qty, abs(own)), 0.0
+        notes = []
+        for other in sorted(self._opposite_slices(order.broker_id, order.instrument_id, order.strategy, sign),
+                            key=lambda k: abs(self.portfolio.slices[k].qty)):
+            if left <= 1e-12:
+                break
+            take = min(left, abs(self.portfolio.qty(other)))
+            self._book_without_broker(key, take, price, "internal_cross", ts)
+            self._book_without_broker(other, take, price, "internal_cross", ts)
+            for k in (key, other):
+                if self.portfolio.qty(k) != 0 and k in self.protections:
+                    self._place_protection(k, self.protections[k], ts)  # its stop now covers what is left
+            left -= take
+            crossed += take
+            notes.append(f"{take:g} against {other[2]}")
+        if crossed:
+            self.journal.alert(ts, "execution", "warning", f"Opposite positions in {order.instrument_id} closed against each other",
+                               f"{order.strategy} and {', '.join(notes)} held opposite positions at {order.broker_id}, which keeps one net position: "
+                               f"closed in the books at {price:g}, no order sent for that part.")
+        return crossed
+
     def _write_off_dust(self, key: Key, ts: datetime) -> None:
         """A position smaller than one lot cannot be sold anywhere: it leaves the books at the last price (exit "dust"),
         its stop and target are withdrawn, and the coins left at the broker are tolerated by the reconciliation."""
@@ -565,15 +626,7 @@ class TradingEngine:
         price = self.portfolio.prices.get(key[1])
         if qty == 0 or not price:
             return None
-        oid = self._new_id()
-        side = Side.SELL if qty > 0 else Side.BUY
-        order = Order(id=oid, client_order_id=f"{oid}:dust", broker_id=key[0], instrument_id=key[1], side=side, qty=abs(qty),
-                      status=OrderStatus.FILLED, filled_qty=abs(qty), avg_fill_price=price, reduce_only=True, strategy=key[2],
-                      is_simulated=False, reason="dust", created_at=ts, updated_at=ts)
-        self._client_ids[order.client_order_id] = oid
-        self._record(order)
-        self._apply_fill(Fill(order_id=oid, broker_id=key[0], instrument_id=key[1], side=side, qty=abs(qty), price=price,
-                              commission=0.0, ts=ts, strategy=key[2]), order)
+        self._book_without_broker(key, abs(qty), price, "dust", ts)
         prot = self.protections.pop(key, None)
         for resting in (prot.stop_order, prot.target_order) if prot else ():
             if resting is not None and resting.is_open:
@@ -625,8 +678,10 @@ class TradingEngine:
         current = self.portfolio.qty(key)
         direction = (current > 0) - (current < 0)
         target = signal.target
-        if target < 0 and not (inst.shortable and adapter.capabilities.supports_short):
-            target = 0
+        if target < 0 and not adapter.can_short(inst):
+            target = 0  # a short the account cannot open: flat instead (the setup was validated long-only for this account)
+        if target != 0 and self._nets(adapter) and self._opposite_slices(dep.broker_id, inst.id, dep.strategy.name, target):
+            target = 0  # another strategy holds the opposite position at a one-net-position account: no entry (see _cross_internally)
         if target == direction:
             return []
         waiting = [a for a in self.approvals.values() if (a.order.broker_id, a.order.instrument_id, a.order.strategy) == key]
@@ -816,6 +871,20 @@ class TradingEngine:
         # A close at market (strategy exit, approved closing proposal, take profit or stop watched by the platform, the
         # user's Close button) first frees the shares its own stop and target reserve at the broker, at the moment it is
         # actually sent (a proposal waiting for approval keeps its stop).
+        if order.reduce_only and self._nets(adapter) and order.type is OrderType.MARKET:
+            crossed = self._cross_internally(order, ts)
+            if crossed:
+                rest = inst.round_qty(order.qty - crossed)
+                if rest < inst.smallest_order - 1e-12 or self.portfolio.qty(key) == 0:
+                    done = order.model_copy(update={"status": OrderStatus.CANCELLED, "updated_at": ts,
+                                                    "reason": f"{order.reason or ''} | closed against the opposite position of another strategy; nothing sent".strip(" |")})
+                    return self._record(done)
+                order = order.model_copy(update={"qty": min(rest, inst.round_qty(abs(self.portfolio.qty(key))))})
+                self._record(order)
+        if not order.reduce_only and self._nets(adapter) and self._opposite_slices(order.broker_id, order.instrument_id, order.strategy, order.side.sign):
+            self._entry_protection.pop(order.id, None)
+            return self._reject(order, "another strategy holds the opposite position in this instrument, and this account keeps one net "
+                                       "position per instrument: the two would cancel out at the broker", ts)
         if order.reduce_only and order.type is OrderType.MARKET:
             self._free_reserved(key, ts)
         if order.reduce_only:
@@ -896,7 +965,12 @@ class TradingEngine:
             return None  # an exit is never held back because the positions could not be read
         if getattr(adapter, "stale", False):
             return None
-        return max(0.0, held if order.side is Side.SELL else -held)
+        # At a netting venue the broker's position is the sum of every strategy's slice: what belongs to THIS slice is the
+        # broker's position less the other slices (two strategies long 10 and 5: the broker holds 15, this one owns 10 or 5).
+        others = sum(s.qty for k, s in self.portfolio.slices.items()
+                     if k[0] == order.broker_id and k[1] == order.instrument_id and k[2] != order.strategy)
+        own = held - others
+        return max(0.0, own if order.side is Side.SELL else -own)
 
     def sync_with_broker(self, ts: datetime, only: tuple[str, str] | None = None, confirmed: bool = False, fresh: bool = False) -> list[str]:
         """Take into the books what the user did directly at a broker. A position closed or reduced there is booked as an

@@ -473,8 +473,11 @@ def scan(session: Session, rt, broker_id: str, actor: str, instrument_ids: list[
         # Identified by the bar that opened the position, so the same entry is never proposed twice on later bars.
         signal.meta["bar_open"] = frame.index[opened].isoformat()
         signal.meta["signal_age_bars"] = age
-        if signal.target < 0 and not (inst.shortable and adapter.capabilities.supports_short):
+        if signal.target < 0 and not adapter.can_short(inst):
             skip("signal", "the signal is a short sale, which this account does not allow for the instrument")
+            continue
+        if rt.engine._nets(adapter) and rt.engine._opposite_slices(broker_id, iid, strategy, 1 if signal.target > 0 else -1):
+            skip("signal", "another strategy holds the opposite position, and this account keeps one net position per instrument")
             continue
         if company and (why := company.live_block(iid, now, signal.target > 0, tf)):
             skip("events", why)

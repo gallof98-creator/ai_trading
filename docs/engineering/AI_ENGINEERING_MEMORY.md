@@ -68,6 +68,19 @@ when a real defect earned it.
      net, not −1R.
    - Separate execution defects from strategy edge before acting.
 
+## Scoping a fix (learned 2 December)
+
+- Before forbidding a behaviour, search the tests for one that documents it as intended (`grep -rn "<concept>" tests`).
+- The first fix for opposite positions banned them at every netting venue. That broke the supported CCXT swap case,
+  and only the full suite caught it. Scope a prohibition to the venue property that actually causes the defect (here:
+  no flip in one order), not to a broader category.
+
+## Reading a health report (learned 2 December)
+
+- A count of rejections in the last 500 orders is not a live problem until you know WHEN they happened. Check the
+  "last" time the report now prints before diagnosing.
+- An average R is meaningless until the largest trades are checked: one manual close can carry a whole group.
+
 ## Where things are
 
 See [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md). The test interpreter is `/home/user/quant-ai-trader/.venv/bin/python`.

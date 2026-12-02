@@ -5,7 +5,7 @@ the paths an order actually takes and the places where state lives.
 
 ## Size
 
-- Backend: about 22,000 lines of Python in `backend/app`, and 494 test cases in `backend/tests`.
+- Backend: about 22,000 lines of Python in `backend/app`, and 500 test cases in `backend/tests`.
 - Frontend: about 4,200 lines of TypeScript.
 - The two largest modules are `execution/runtime.py` (about 1,700 lines) and `execution/engine.py` (about 1,060 lines).
 

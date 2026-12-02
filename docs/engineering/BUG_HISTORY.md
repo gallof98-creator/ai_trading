@@ -12,6 +12,68 @@ Severity:
 - **P1**: trading blocked or misleading figures.
 - **P2**: performance or usability.
 
+## BUG-2026-12-02a · P0 · Opposite positions of two strategies at a one-net-position broker: closes refused forever
+
+- **Symptom:** health report of 2 December.
+  - The close of STOCK:CLS (`rate_of_change`) was refused 32 times: "the position is no longer held at the broker".
+  - The close of `rsi_momentum` on the same stock was refused by Alpaca: "insufficient qty available, requested 25.258,
+    available 23.258".
+- **Module:** `execution/engine.py` (`_broker_holding`, entries).
+- **Root cause:**
+  - The books kept `rsi_momentum` long 25.258 and `rate_of_change` short 2.
+  - Alpaca keeps ONE net position per symbol: it took the "short" as a sale and holds long 23.258.
+  - The holding check compared each close with the broker's whole net position. A cover of the short saw no short at
+    the broker; the long's full sale exceeded what Alpaca holds.
+  - Nothing prevented two strategies from holding opposite positions there in the first place.
+- **Fix:**
+  - **Internal cross:** before a close at a netting venue, the overlap with other strategies' opposite slices is closed
+    in the books, both sides at the current price, with no order (exit `internal_cross`). The books' net, which is what
+    the broker holds, does not change. Only the rest goes to the broker.
+  - **Attributable holding:** the holding check now uses this slice's share, i.e. the broker position minus the other
+    slices.
+  - **Prevention:** at such venues, an entry opposite to another strategy's position is not taken (engine and scan) and
+    is refused at the choke point.
+  - **Scope:** "such venues" means one net position AND no flip in one order (`BrokerAdapter.flips_in_one_order = False`:
+    Alpaca).
+    - A netting venue that flips in one order (CCXT perpetual swaps) keeps supporting opposite positions, as before: the
+      native reduce-only flag is dropped (`test_netting_venue_drops_native_reduce_only_when_strategies_share_an_instrument`).
+      A first version of this fix forbade them everywhere and broke that test; the scope was narrowed.
+    - The internal paper account keeps per-strategy books, so it is unchanged.
+- **Tests:**
+  - `test_closing_one_of_two_opposite_positions_at_a_one_net_position_broker_crosses_them_in_the_books`;
+  - `test_closing_the_larger_side_crosses_the_overlap_and_sells_only_what_the_broker_holds`;
+  - `test_no_strategy_opens_a_position_opposite_to_another_ones_at_a_one_net_position_broker`.
+- **Pattern:** RC-7 (new).
+
+## BUG-2026-12-02b · P1 · Crypto short sales attempted at Alpaca ("DOGE/USD cannot be sold short", 35 times)
+
+- **Root cause:** RC-1. Shortability was decided in four places with different rules:
+  - `BrokerAdapter.validate` and `engine.on_signal` used the account capability and `inst.shortable`;
+  - the scan used the same;
+  - the Autopilot validated with the settings switch only;
+  - only `AlpacaAdapter.instrument_reasons` knew that Alpaca never shorts crypto.
+
+  Setups were therefore validated long/short and traded long-only, which is a different rule from the one tested.
+- **Fix:** one method, `BrokerAdapter.can_short(inst)` (Alpaca: no crypto; stocks only if shortable and easy to borrow),
+  used by validation (`Autopilot.shorts_for`), retest triggers, scan, engine and order check.
+- **Effect on research:**
+  - Crypto setups validated with shorts are retested long-only. Expect a burst of crypto revalidations in the first
+    cycles.
+  - Results of former long/short crypto validations no longer apply.
+- **Test:** `test_shorts_are_validated_and_proposed_only_where_the_trading_account_can_open_them`.
+
+## BUG-2026-12-02c · P2 · Health report could not tell old refusals from live ones
+
+- **Symptom:** the 2 December report listed DOGE, AAVE, ETH and AVAX "not a multiple of lot size" refusals as
+  problems. They are very likely from before the 26 November fix, still inside the last 500 orders. Since that fix,
+  `_submit_inner` is the only path to the broker and it rounds every close (verified by grep: one `brokers.submit` call).
+- **Fix:**
+  - Each repeated refusal shows its last time and main reason. Only those within 24 h are problems; older ones are
+    labelled "old, not repeating now".
+  - The report also shows slippage per exit reason and the 8 largest trades, so that outliers behind an average are
+    visible.
+- **Test:** `tests/unit/test_diagnose.py`.
+
 ## IMPROVEMENT-2026-11-30b · P1 · Repeated refusals escalate; trades record evidence and exit slippage; Alpaca order minimums
 
 This entry covers plan items P1-1 to P1-5 (see AUDIT_AND_PLAN.md).

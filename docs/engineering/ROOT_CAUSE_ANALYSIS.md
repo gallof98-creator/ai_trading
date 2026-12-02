@@ -23,6 +23,30 @@ validations) do not pass through that place.
 - the `Order(` constructors in `execution/engine.py`, `execution/runtime.py` and `global_markets/rebalance.py`;
 - every `registry.register` call.
 
+**Instances added on 2 December:** shortability decided in four places (BUG-2026-12-02b).
+
+## RC-7 · Per-strategy books on a one-net-position venue
+
+**Instances:** opposite slices of two strategies on CLS at Alpaca (BUG-2026-12-02a).
+
+**Why it happens:**
+- The books keep a slice per (account, instrument, strategy).
+- Most real brokers keep one net position per instrument.
+- Any rule that compares one slice with the broker's position, or sends an order sized on one slice, is judged by the
+  broker against the net.
+
+**Prevention:**
+- At venues with `per_strategy_positions = False` that also refuse a flip in one order (`flips_in_one_order = False`,
+  Alpaca), never let two strategies hold opposite positions. Netting venues that flip in one order handle them by
+  dropping the native reduce-only flag.
+- Compare a slice with its attributable share (the broker position minus the other slices).
+- Close overlaps internally.
+
+**Where else to look:**
+- `sync_with_broker` (it compares the net, which is correct);
+- `_free_reserved`: it cancels one slice's protections only. Verified: each strategy's exit reserves only its own shares, so a close frees exactly what it sells (`test_two_strategies_long_the_same_stock_at_alpaca_each_close_frees_only_its_own_reserved_shares`);
+- OCO sizes when two strategies hold the same side.
+
 ## RC-2 · Books and broker diverge, and the divergence has no owner
 
 **Instances:**

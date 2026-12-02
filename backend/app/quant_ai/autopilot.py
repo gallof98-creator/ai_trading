@@ -117,6 +117,26 @@ class Autopilot:
         if level != "info":
             log.warning("autopilot", step=step, text=text)
 
+    def shorts_for(self, instrument_id: str) -> bool:
+        """Whether setups on this instrument are validated with short sales: the user allows shorts AND the account the
+        Autopilot trades can open one in it (no crypto shorts at Alpaca). A setup is validated the way it will be traded."""
+        if not self.cfg.allow_short:
+            return False
+        cache = self.__dict__.setdefault("_shorts_cache", {})
+        if instrument_id not in cache:
+            cache[instrument_id] = self._shorts_uncached(instrument_id)
+        return cache[instrument_id]
+
+    def _shorts_uncached(self, instrument_id: str) -> bool:
+        broker = self._broker()
+        if broker is None:
+            return True
+        try:
+            return self.rt.brokers.get(broker).can_short(self.rt.registry.get(instrument_id))
+        except Exception as exc:  # unknown account or instrument: the cautious answer, logged
+            log.warning("autopilot_short_check_failed", instrument_id=instrument_id, error=type(exc).__name__)
+            return False
+
     def _broker(self) -> str | None:
         if self.cfg.broker_id:
             return self.cfg.broker_id
@@ -419,6 +439,7 @@ class Autopilot:
         from ..market_data.timeframes import tf_delta
 
         cfg, now = self.cfg, self.rt.clock()
+        self._shorts_cache = {}  # asked once per instrument per cycle (account, settings and asset lists may change between cycles)
         candidates = result.get("_candidates", [])
         downloading = self.rt.intraday.incomplete()
         with self.rt.db.session() as session:
@@ -430,7 +451,7 @@ class Autopilot:
             known = {(v["strategy"], v["instrument_id"], v["timeframe"]):
                      ("expired" if v["due_for_retest"] or (v.get("filters") or none) != self.rt.company.signature(v["instrument_id"], v["timeframe"])
                       # tested long-only but shorts are now allowed (or the reverse): the rule traded would not be the one tested
-                      or bool(v.get("long_only", True)) == bool(cfg.allow_short)
+                      or bool(v.get("long_only", True)) == self.shorts_for(v["instrument_id"])
                       # validated without a take profit, which the user now requires
                       or (cfg.always_take_profit and (v.get("params") or {}).get("take_profit_atr", 0) is None)
                       # the crypto profile's rules changed (or were switched on or off) since it was tested
@@ -477,7 +498,7 @@ class Autopilot:
                         bars = cfg.validation_bars if tf_delta(tf) >= pd.Timedelta(days=1) else cfg.intraday_validation_bars
                         if (iid, tf) not in datasets:  # read each series once, however many strategies are tested on it
                             datasets[(iid, tf)] = opp.bt.load_dataset(session, iid, tf, last=bars)
-                        specs.append(opp.prepare(session, self.rt, strategy, iid, tf, allow_short=cfg.allow_short, max_bars=bars,
+                        specs.append(opp.prepare(session, self.rt, strategy, iid, tf, allow_short=self.shorts_for(iid), max_bars=bars,
                                                  data=datasets[(iid, tf)], always_take_profit=cfg.always_take_profit))
                         labels.append((strategy, iid, tf))
                     except Exception as exc:  # e.g. an unknown strategy name

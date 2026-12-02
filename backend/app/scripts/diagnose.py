@@ -151,10 +151,18 @@ def main() -> None:
     for reason, n in rejected.most_common(6):
         notes.append(f"rejected {n} x {reason}")
     # The same instrument refused again and again is a loop, whatever the reason (see BUG-2026-11-26).
+    # With WHEN it last happened and WHY: a refusal that stopped days ago (e.g. before an update) is history, not a live problem.
     per_instrument = Counter((o.get("instrument_id"), o.get("side")) for o in orders if o.get("status") == "rejected")
     for (iid, side), n in per_instrument.most_common(10):
-        if n >= 5:
-            problems.append(f"{side} {iid} rejected {n} times in the last {len(orders)} orders: a repeating refusal")
+        if n < 5:
+            continue
+        mine = [o for o in orders if o.get("status") == "rejected" and (o.get("instrument_id"), o.get("side")) == (iid, side)]
+        last = max(mine, key=lambda o: o.get("updated_at") or "")
+        age = _age_minutes(last.get("updated_at"))
+        why = Counter((o.get("reason") or "").split(" | ")[-1][:110] for o in mine).most_common(1)[0][0]
+        text = (f"{side} {iid} rejected {n} times, last {last.get('updated_at', '')[:16]} "
+                f"({'%.0f h ago' % (age / 60) if age is not None else 'time unknown'}): {why}")
+        (problems if age is not None and age < 24 * 60 else notes).append(text if age is None or age < 24 * 60 else f"(old, not repeating now) {text}")
     if orders and by_status.get("rejected", 0) > 0.5 * len(orders):
         problems.append(f"{by_status['rejected']} of the last {len(orders)} orders were rejected (reasons below)")
     old_open = [o for o in orders if o.get("status") in ("submitted", "partially_filled") and (_age_minutes(o.get("updated_at")) or 0) > 24 * 60]
@@ -186,6 +194,16 @@ def main() -> None:
         if t_all.get("with_slippage"):
             notes.append(f"exits against their planned level: {t_all['with_slippage']} trades, average {t_all.get('avg_slippage_r')} R, "
                          f"worst {t_all.get('worst_slippage_r')} R")
+        for r in an.get("rows", []):
+            if r.get("with_slippage"):
+                notes.append(f"  slippage at {r.get('exit_reason')}: {r['with_slippage']} trades, average {r.get('avg_slippage_r')} R, worst {r.get('worst_slippage_r')} R")
+        # The largest results: a few trades can make a whole group look good (or bad). Check them before trusting an average.
+        trades = get("/api/trades?limit=2000") or []
+        big = sorted([t for t in trades if t.get("pnl_base") is not None], key=lambda t: abs(t["pnl_base"]), reverse=True)[:8]
+        for t in big:
+            notes.append(f"  largest: {t.get('exit_ts', '')[:16]} {t.get('instrument_id')} {t.get('strategy')} {t.get('exit_reason')} "
+                         f"evidence {t.get('evidence_level')} qty {t.get('qty')} entry {t.get('entry_price')} exit {t.get('exit_price')} "
+                         f"net {round(t['pnl_base'], 2)} R {t.get('r_multiple')}")
         sh = an.get("shadow") or {}
         if sh.get("manual_trades"):
             notes.append(f"shadow exits: {sh.get('status')}; your exits total R {sh.get('actual_total_r')}, system's {sh.get('shadow_total_r')}")
