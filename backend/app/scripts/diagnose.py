@@ -160,8 +160,10 @@ def main() -> None:
         last = max(mine, key=lambda o: o.get("updated_at") or "")
         age = _age_minutes(last.get("updated_at"))
         why = Counter((o.get("reason") or "").split(" | ")[-1][:110] for o in mine).most_common(1)[0][0]
-        text = (f"{side} {iid} rejected {n} times, last {last.get('updated_at', '')[:16]} "
-                f"({'%.0f h ago' % (age / 60) if age is not None else 'time unknown'}): {why}")
+        first = min(mine, key=lambda o: o.get("created_at") or "")
+        kind = Counter(f"{(o.get('reason') or '').split(' | ')[0]} {o.get('type')} reduce_only={o.get('reduce_only')} {o.get('strategy')}" for o in mine).most_common(1)[0][0]
+        text = (f"{side} {iid} rejected {n} times, first {first.get('created_at', '')[:16]}, last {last.get('updated_at', '')[:16]} "
+                f"({'%.0f h ago' % (age / 60) if age is not None else 'time unknown'}) [{kind}]: {why}")
         (problems if age is not None and age < 24 * 60 else notes).append(text if age is None or age < 24 * 60 else f"(old, not repeating now) {text}")
     if orders and by_status.get("rejected", 0) > 0.5 * len(orders):
         problems.append(f"{by_status['rejected']} of the last {len(orders)} orders were rejected (reasons below)")
@@ -210,8 +212,18 @@ def main() -> None:
         # The largest results: a few trades can make a whole group look good (or bad). Check them before trusting an average.
         trades = get("/api/trades?limit=2000") or []
         big = sorted([t for t in trades if t.get("pnl_base") is not None], key=lambda t: abs(t["pnl_base"]), reverse=True)[:8]
+        # A trade whose exit is more than 3x or less than 1/3 of its entry is almost always a price error (market data or a
+        # wrongly matched broker fill), not a result: listed as a problem with the P&L it carries.
+        suspect = [t for t in trades if t.get("entry_price") and t.get("exit_price")
+                   and max(t["exit_price"] / t["entry_price"], t["entry_price"] / t["exit_price"]) > 3]
+        if suspect:
+            carried = sum(t.get("pnl_base") or 0 for t in suspect)
+            problems.append(f"{len(suspect)} trade(s) with an implausible price move (x3 or more between entry and exit), carrying {carried:,.2f} of "
+                            f"the P&L: check their prices before trusting any total: "
+                            + "; ".join(f"{t.get('instrument_id')} {t.get('broker_id')} {t.get('exit_reason')} entry {t.get('entry_price')} "
+                                        f"({t.get('entry_ts', '')[:16]}) exit {t.get('exit_price')} ({t.get('exit_ts', '')[:16]})" for t in suspect[:6]))
         for t in big:
-            notes.append(f"  largest: {t.get('exit_ts', '')[:16]} {t.get('instrument_id')} {t.get('strategy')} {t.get('exit_reason')} "
+            notes.append(f"  largest: {t.get('exit_ts', '')[:16]} {t.get('broker_id')} {t.get('instrument_id')} {t.get('strategy')} {t.get('exit_reason')} "
                          f"evidence {t.get('evidence_level')} qty {t.get('qty')} entry {t.get('entry_price')} exit {t.get('exit_price')} "
                          f"net {round(t['pnl_base'], 2)} R {t.get('r_multiple')}")
         sh = an.get("shadow") or {}

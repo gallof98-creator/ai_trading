@@ -325,6 +325,24 @@ class SimulatedBroker(BrokerAdapter):
         return [Fill(order_id=order.id, broker_id=self.broker_id, instrument_id=inst.id, side=order.side, qty=qty, price=price,
                      commission=commission, ts=ts, strategy=order.strategy)]
 
+    def write_off(self, instrument_id: str, strategy: str | None, qty: float, price: float, ts: datetime) -> None:
+        """Remove `qty` of a position too small for any order ("dust", below the instrument's smallest order) at `price`,
+        with no commission or spread: what the trading engine does in its books. A real venue keeps such coins and the
+        reconciliation tolerates them; the simulated venue must match the books exactly, so it drops them too."""
+        inst = self.registry.get(instrument_id)
+        book = (instrument_id, strategy)
+        pos_qty, avg = self.positions.get(book, (0.0, 0.0))
+        if pos_qty == 0:
+            return
+        take = min(qty, abs(pos_qty))
+        sign = 1 if pos_qty > 0 else -1
+        self.cash += self._to_account(take * (price - avg) * sign * inst.contract_multiplier, inst.quote_currency, ts, with_cost=True)
+        rest = pos_qty - sign * take
+        if abs(rest) < 1e-12:
+            self.positions.pop(book, None)
+        else:
+            self.positions[book] = [rest, avg]
+
     def charge_roll(self, instrument_id: str, ts: datetime) -> float:
         """Futures rollover: closing the expiring contract and reopening the next costs two commissions
         and two half-spreads on the open position. Returns the cost in account currency."""

@@ -320,6 +320,13 @@ class TradingEngine:
         reason = (order.reason or "").split(" | ")[0] or None
         key: Key = (fill.broker_id, fill.instrument_id, fill.strategy)
         prot_before = self.protections.get(key)
+        market = self.portfolio.prices.get(fill.instrument_id)
+        if market and abs(fill.price / market - 1) > self._limits().max_price_deviation:
+            # Booked as reported, but loudly: either the platform's market data or the fill is wrong, and sizing, stops and
+            # results all depend on which (a wrong price can show a fictitious gain or loss of many R).
+            self.journal.alert(fill.ts, "data", "critical", f"Fill price of {fill.instrument_id} far from its market price: {fill.price:g} vs {market:g}",
+                               f"{fill.side.value} {fill.qty:g} at {fill.broker_id} ({order.reason or ''}). Check the instrument's price data and the "
+                               f"broker's order history before trusting this trade's result.")
         self._close_refusals.pop(key, None)  # the broker executes on this slice again: the count starts over
         booked = fill
         if order.reduce_only and not order.is_open and not (order.reason or "").startswith("partial_take_profit"):
@@ -330,6 +337,8 @@ class TradingEngine:
             if inst.asset_class.value == "crypto" and held * fill.side.sign < 0 and 1e-12 < rest < inst.smallest_order - 1e-12:
                 booked = fill.model_copy(update={"qty": abs(held)})
         trade = self.portfolio.on_fill(booked, reason, self._planned_exit(key, reason, fill, prot_before))
+        if booked.qty > fill.qty:
+            self._venue_write_off(key, booked.qty - fill.qty, fill.price, fill.ts)  # the remainder closed with this fill
         self.journal.fill(fill, reason)  # the journal keeps what the broker actually executed
         if trade is not None and self.on_trade_closed is not None:
             self.on_trade_closed(trade, prot_before)  # e.g. the shadow exit of a manual close (analytics)
@@ -577,6 +586,16 @@ class TradingEngine:
                               commission=0.0, ts=ts, strategy=key[2]), order)
         return order
 
+    def _venue_write_off(self, key: Key, qty: float, price: float, ts: datetime) -> None:
+        """A simulated venue (backtests, the internal paper account) drops the same dust as the books, so that the two stay
+        identical; a real venue keeps the coins, and the reconciliation tolerates them (see residual_below_lot)."""
+        try:
+            adapter = self.brokers.get(key[0])
+        except BrokerError:
+            return
+        if adapter.capabilities.is_simulated and hasattr(adapter, "write_off"):
+            adapter.write_off(key[1], key[2], qty, price, ts)
+
     @staticmethod
     def _nets(adapter) -> bool:
         """The venue keeps ONE net position per instrument AND refuses to turn it the other way in one order (Alpaca).
@@ -646,6 +665,7 @@ class TradingEngine:
                                    f"the instrument's minimum order and close it at the broker if needed.")
             return False
         self._book_without_broker(key, abs(qty), price, "dust", ts)
+        self._venue_write_off(key, abs(qty), price, ts)
         prot = self.protections.pop(key, None)
         for resting in (prot.stop_order, prot.target_order) if prot else ():
             if resting is not None and resting.is_open:
@@ -1054,10 +1074,17 @@ class TradingEngine:
     def _book_external_close(self, adapter, iid: str, qty: float, direction: int, positions: list, ts: datetime) -> list[str]:
         price, source = None, "estimated from the last known price"
         finder = getattr(adapter, "closed_outside", None)
+        opened = [s.entry_ts for k, s in self.portfolio.slices.items() if k[0] == adapter.broker_id and k[1] == iid and s.qty * direction > 0]
         if finder is not None:
             try:
-                found = finder(iid, "sell" if direction > 0 else "buy", set(self._client_ids))
+                found = finder(iid, "sell" if direction > 0 else "buy", set(self._client_ids), since=min(opened) if opened else None)
             except BrokerError:
+                found = None
+            market = self.portfolio.prices.get(iid)
+            if found and market and abs(found / market - 1) > self._limits().max_price_deviation:
+                self.journal.alert(ts, "reconciliation", "critical", f"Suspect broker price for {iid}: {found:g} against a market price of {market:g}",
+                                   f"The close made at {adapter.broker_id} is booked at the market price {market:g}, not at {found:g}: check the trade "
+                                   f"in the broker's order history.")
                 found = None
             if found:
                 price, source = found, "the broker's fill price"

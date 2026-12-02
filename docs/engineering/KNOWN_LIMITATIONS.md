@@ -36,6 +36,13 @@ These are accepted or not yet fixed. Each states its consequence and whether a f
 - The count of refused closes (P1-1) is kept in memory. A restart starts it over.
 - The persisted state keeps the last 5,000 trades in the runtime blob. The `fills` table keeps all fills.
 
+## Venue rules not modelled
+
+- **Alpaca's minimum order value for crypto** ("cost basis must be >= minimal amount of order 10", seen 6 times on
+  DOGE entries). It is not checked locally: the order check has no price. Entries below it are refused by Alpaca, and
+  a position worth less than it cannot be closed there. That case is escalated by `close_retry_limit`, and the dust
+  rule applies only up to `dust_max_value`.
+
 ## Validation costs
 
 - **Spread and slippage are flat.** The validation uses the risk settings' spread and slippage for every instrument

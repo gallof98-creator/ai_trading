@@ -76,6 +76,13 @@ validation and add it to the retest trigger in `Autopilot._validate`.
 
 Run `ruff check app --select F,B,E722,S110,S112 --ignore B008`, or `tests/test_static_checks.py`, before committing.
 
+## Real venue and simulated venue (learned 2 December, evening)
+
+Every rule that changes the books without an order (dust, crosses) must say what the SIMULATED venue does. The
+backtest requires the books and the simulated venue to match exactly, and a rule written for Alpaca broke every crypto
+validation. Reproduce validation problems on real bars with the validation's own spec (see the
+`repro_real.py`-style script described in BUG-2026-12-02f) before guessing.
+
 ## Test counts (learned 2 December)
 
 Count tests with `pytest --collect-only -q` and sum the per-file counts. Never count progress dots: log lines interleave

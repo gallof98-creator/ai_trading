@@ -12,6 +12,61 @@ Severity:
 - **P1**: trading blocked or misleading figures.
 - **P2**: performance or usability.
 
+## BUG-2026-12-02f · P1 · Crypto validations failed: "Backtest books do not reconcile" (my P1-4 + dust write-off)
+
+- **Symptom:** health report of 2 December 20:49, dozens of crypto validations failing, for example
+  "internal 7.24612 vs broker 7.35735".
+- **Reproduced** on real Alpaca UNI/USD 15-minute bars (20,000 bars, the validation's walk-forward and costs) with a
+  minimum order of 1 UNI: "internal 720.453 vs broker 720.564". It passes with the old minimum of 0.00001. I did not
+  verify that the other pairs failed before the fix.
+- **Root cause:**
+  - The simulated venue fills partially (at most a share of each bar's volume), which leaves remainders below the
+    instrument's smallest order.
+  - The engine wrote those off from its books as dust, but the simulated venue kept them. The books and the venue
+    diverged, and later fills of the kept remainder even flipped the books short.
+  - The dust rule (11-26 and 12-02) was designed for real venues and never considered the simulated one, which must
+    match the books exactly.
+- **Fix:** `SimulatedBroker.write_off` drops the same dust at the same price. The engine calls it (`_venue_write_off`)
+  wherever its books drop dust: `_write_off_dust`, and the remainder merged with a close in `_apply_fill`. Real venues
+  are unchanged: they keep the coins, and the reconciliation tolerates them.
+- **Verified after the fix:** UNI ema_crossover (min 1), LINK macd (min 1), AAVE ema_crossover (min 0.1), BCH macd
+  (min 0.1), BTC ema_crossover (min 0.0001) and ETH ema_crossover (min 0.001) all complete on real bars.
+- **Test:** `test_dust_below_the_smallest_order_leaves_the_books_and_the_simulated_venue_together` (fails on the
+  previous code).
+
+## BUG-2026-12-02g · P0 (data integrity) · Exit price of a close made at the broker could come from an unrelated order
+
+- **Symptom:** health report of 2 December 20:49.
+  - Two mirror-image SNDK trades: long 89.18 to 775.63 (closed_at_broker, +30,860 EUR, +132R), and an entry at 775.63
+    exited at 89.00 (+4,410 EUR).
+  - Together they carry more than the whole reported net profit (+31,186 EUR).
+- **What is verified in the code:** `AlpacaAdapter.closed_outside` took the most recent filled order on the symbol not
+  sent by the platform, **with no time bound**. A forgotten order weeks old, at a very different price, could become
+  today's exit.
+- **NOT verified:** which SNDK price is wrong (market data or broker fill). The user's data is needed: the broker's
+  order history for SNDK and the stored daily bars.
+- **Fix:**
+  - Only fills at or after the opening of the position count.
+  - A broker price more than `risk.max_price_deviation` (default 50%) from the market price is not used for a close
+    made at the broker. The market price is used instead, with a critical alert.
+  - Any fill that far from the market price raises a critical alert (it is still booked as the broker reported it).
+  - The health report lists trades whose exit is 3x or more away from their entry, with the P&L they carry.
+- **Consequence for the user:** the reported totals (net P&L, exploration R, closed_at_broker R, and "your exits vs
+  the system's") must not be trusted until SNDK is checked.
+- **Tests:**
+  - `test_a_close_made_at_the_broker_never_takes_the_price_of_an_older_unrelated_order`;
+  - `test_a_fill_far_from_the_market_price_raises_a_critical_alert`;
+  - the extended `test_diagnose`.
+
+## Open question 2026-12-02 · DOGE "not a multiple of lot size" refusals until 14:30
+
+- The user's 12:40 version already rounded every close at the choke point (verified with `git show`).
+- Reproduced with a DOGE position of 98718.6890721485 at a strict fake Alpaca: the stop, the strategy exit in
+  automatic mode and the Close button all send 98718.68907. No current path sends the unrounded quantity, and the
+  refusals stopped around the update at 14:30.
+- **Cause not found.** The health report now prints, for repeated refusals, the first and last time, the exit kind, the
+  order type, the reduce-only flag and the strategy. If it happens again, that identifies the producer.
+
 ## BUG-2026-12-02e · P1 · Regressions of my own P1-4 change (venue minimums), found while hunting the user's "many refusals"
 
 - **Context:** after the update the user reported many refused operations but sent no report. The causes below were

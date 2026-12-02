@@ -3,11 +3,11 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 import pytest
 
-from app.brokers.base import BrokerManager, ConnectionLost, RateLimited
+from app.brokers.base import BrokerManager, ConnectionLost
 from app.brokers.ccxt_adapter import CcxtAdapter
 from app.database.settings_store import RiskLimits
 from app.domain.fees import CommissionModel
-from app.domain.models import OrderStatus, OrderType, Signal, SignalAction, TradingMode
+from app.domain.models import Fill, OrderStatus, OrderType, Side, Signal, SignalAction, TradingMode
 from app.execution.engine import Deployment, RetryPolicy, TradingEngine
 from app.instruments.registry import InstrumentRegistry, default_instruments
 from app.market_data.fx import FxRateProvider
@@ -537,3 +537,24 @@ def test_an_entry_whose_old_order_record_was_pruned_is_reported_as_handled_never
     (again,) = h.signal(1, T0, price=30000.0, stop=3000.0)
     assert again.id == order.id and again.status is OrderStatus.CANCELLED and "record no longer kept" in again.reason
     assert h.exchange.create_calls == calls                                    # nothing sent again
+
+
+def test_dust_below_the_smallest_order_leaves_the_books_and_the_simulated_venue_together():
+    """Validation backtests failed ("Backtest books do not reconcile: internal 720.453 vs broker 720.564", reproduced on
+    real UNI/USD bars with a minimum order of 1 UNI): partial fills left remainders below the venue's smallest order;
+    the engine wrote them off from its books, but the simulated venue kept them. Both now drop the same dust."""
+    h = Harness()
+    inst = h.registry.get(BTC)
+    h.registry.register(inst.model_copy(update={"min_qty": 0.1}))           # smallest order 0.1 BTC
+    h.limits = h.limits.model_copy(update={"dust_max_value": 1e9})
+    key = (h.broker.broker_id, BTC, "ema_crossover")
+    h.portfolio.mark(BTC, 30_000.0, T0)
+    # A remainder of 0.05 BTC in both books (as a partial fill leaves it): below the smallest order.
+    h.broker.positions[(BTC, "ema_crossover")] = [0.05, 29_000.0]
+    h.portfolio.on_fill(Fill(order_id="x", broker_id=h.broker.broker_id, instrument_id=BTC, side=Side.BUY, qty=0.05, price=29_000.0,
+                             commission=0.0, ts=T0, strategy="ema_crossover"))
+    assert h.portfolio.reconcile() == []
+    h.engine._close_slice(key, "signal", T0)
+    assert h.portfolio.qty(key) == 0 and (BTC, "ema_crossover") not in h.broker.positions
+    assert h.portfolio.reconcile() == [], "the books and the simulated venue disagree after a dust write-off"
+    assert h.portfolio.trades[-1].exit_reason == "dust"

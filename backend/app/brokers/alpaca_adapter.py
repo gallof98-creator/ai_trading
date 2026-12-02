@@ -475,15 +475,22 @@ class AlpacaAdapter(BrokerAdapter):
                      limit_price=float(raw["limit_price"]) if raw.get("limit_price") else None, stop_price=float(raw["stop_price"]) if raw.get("stop_price") else None)
         return self._to_order(raw, base)
 
-    def closed_outside(self, instrument_id: str, side: str, known_client_ids: set[str]) -> float | None:
+    def closed_outside(self, instrument_id: str, side: str, known_client_ids: set[str], since: datetime | None = None) -> float | None:
         """Average fill price of the most recent filled order on this instrument and side that the platform did not send
-        (the user's own close in Alpaca's app or website), or None when there is none."""
+        (the user's own close in Alpaca's app or website), or None when there is none. Only orders filled at or after
+        `since` (the opening of the position) count: an older fill belongs to another position and its price says nothing
+        about this close."""
         rows = self._trading("GET", "/v2/orders", params={"status": "closed", "symbols": self._symbol(instrument_id), "limit": 50,
                                                           "direction": "desc"}) or []
         for raw in rows:
-            if (raw.get("side", "").lower() == side and raw.get("status") == "filled" and raw.get("client_order_id") not in known_client_ids
+            if not (raw.get("side", "").lower() == side and raw.get("status") == "filled" and raw.get("client_order_id") not in known_client_ids
                     and raw.get("filled_avg_price")):
-                return float(raw["filled_avg_price"])
+                continue
+            if since is not None:
+                filled = pd.Timestamp(raw["filled_at"]) if raw.get("filled_at") else None
+                if filled is None or filled < pd.Timestamp(since):
+                    continue  # no time, or before this position existed
+            return float(raw["filled_avg_price"])
         return None
 
     def get_open_orders(self) -> list[Order]:

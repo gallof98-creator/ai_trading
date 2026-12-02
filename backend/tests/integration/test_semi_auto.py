@@ -703,7 +703,8 @@ def test_instruments_added_after_alpaca_was_connected_are_tradable_there_at_once
 def close_in_alpacas_app(fake, symbol, qty, price):
     """What the user does on Alpaca's website: sell the shares; the position is gone."""
     fake.outside.append({"id": f"app-{len(fake.outside) + 1}", "client_order_id": f"web-{len(fake.outside) + 1}", "symbol": symbol, "side": "sell",
-                         "qty": str(qty), "status": "filled", "filled_qty": str(qty), "filled_avg_price": str(price)})
+                         "qty": str(qty), "status": "filled", "filled_qty": str(qty), "filled_avg_price": str(price),
+                         "filled_at": datetime.now(timezone.utc).isoformat()})
     fake.positions = [p for p in fake.positions if p["symbol"] != symbol]
 
 
@@ -1306,4 +1307,54 @@ def test_a_position_below_the_smallest_order_but_worth_more_than_dust_is_kept_an
     assert len(crit) == 1
     rt.portfolio.slices.pop(key)                                                                   # books flat, broker holds 0.5 BTC
     assert rt.portfolio.reconcile(), "0.5 BTC at the broker is a discrepancy, whatever minimum the venue reported"
+    rt.live.stop()
+
+
+def test_a_close_made_at_the_broker_never_takes_the_price_of_an_older_unrelated_order(tmp_path):
+    """The price of a close made in Alpaca's app was the most recent filled order on the symbol not sent by the platform,
+    however old: a forgotten order weeks earlier, at a very different price, could become the exit of today's position
+    (the 2 December report showed SNDK exits 8.7x away from their entries). Only fills after the position was opened
+    count; a broker price far from the market price is not used, and is reported."""
+    from app.portfolio.engine import Slice
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    iid, key = "STOCK:AAPL", ("alpaca-paper", "STOCK:AAPL", "ema_crossover")
+    opened = rt.clock()
+    rt.portfolio.slices[key] = Slice(10.0, 200.0, opened, 0.0)
+    rt.portfolio.mark(iid, 210.0, rt.clock())
+    fake.positions = []
+    old = (opened - timedelta(days=20)).isoformat()
+    fake.outside.append({"id": "app-old", "client_order_id": "web-old", "symbol": "AAPL", "side": "sell", "qty": "10", "status": "filled",
+                         "filled_qty": "10", "filled_avg_price": "1800", "filled_at": old})
+    rt.engine.sync_with_broker(rt.clock(), confirmed=True)
+    t = rt.portfolio.trades[-1]
+    assert t.exit_reason == "closed_at_broker" and t.exit_price == pytest.approx(210.0), "an order filled before the position existed was used"
+    # A fill after the opening, but far from the market: not used either, and said loudly.
+    rt.portfolio.slices[key] = Slice(10.0, 200.0, opened, 0.0)
+    fake.outside.append({"id": "app-new", "client_order_id": "web-new", "symbol": "AAPL", "side": "sell", "qty": "10", "status": "filled",
+                         "filled_qty": "10", "filled_avg_price": "1800", "filled_at": (opened + timedelta(minutes=1)).isoformat()})
+    rt.engine.sync_with_broker(rt.clock(), confirmed=True)
+    assert rt.portfolio.trades[-1].exit_price == pytest.approx(210.0)
+    with rt.db.session() as s:
+        assert [n for n in s.query(Notification) if n.severity == "critical" and "Suspect broker price for STOCK:AAPL" in n.title]
+    # A plausible one after the opening is the exit price.
+    rt.portfolio.slices[key] = Slice(10.0, 200.0, opened, 0.0)
+    fake.outside.append({"id": "app-ok", "client_order_id": "web-ok", "symbol": "AAPL", "side": "sell", "qty": "10", "status": "filled",
+                         "filled_qty": "10", "filled_avg_price": "212.5", "filled_at": (opened + timedelta(minutes=2)).isoformat()})
+    rt.engine.sync_with_broker(rt.clock(), confirmed=True)
+    assert rt.portfolio.trades[-1].exit_price == pytest.approx(212.5)
+    rt.live.stop()
+
+
+def test_a_fill_far_from_the_market_price_raises_a_critical_alert(tmp_path):
+    held = 0.01
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, held, held)          # market price 68,000
+    rt.close_position("alpaca-paper", iid, None, "trader@example.com")
+    sell = next(o for o in fake.orders.values() if o["side"] == "sell")
+    fake.fill(sell["id"], 7_800.0)                                         # 89% below the market: data or fill is wrong
+    rt.engine.poll_orders(rt.clock())
+    assert rt.portfolio.trades[-1].exit_price == 7_800.0                   # booked as the broker reported it...
+    with rt.db.session() as s:                                             # ...but never silently
+        assert [n for n in s.query(Notification) if n.severity == "critical" and "far from its market price" in n.title]
     rt.live.stop()

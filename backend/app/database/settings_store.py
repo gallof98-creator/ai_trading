@@ -50,6 +50,10 @@ class RiskLimits(BaseModel):
     # much (base currency). Anything larger is a real position: it is kept, and a critical alert says it cannot be closed
     # (a wrongly read venue minimum must never make a real position disappear from the books).
     dust_max_value: float = Field(5.0, ge=0, le=1000)
+    # A price more than this fraction away from the instrument's last market price is suspect (0.5 = 50%): a fill raises a
+    # critical alert (either the market data or the fill is wrong), and a broker price is not used to book a close made
+    # outside the platform (the last market price is used instead, and said so).
+    max_price_deviation: float = Field(0.5, gt=0, le=10)
     # block_new_risk: reject risk-increasing orders only (default, never liquidates)
     # cancel_open_orders: additionally cancel working orders
     # flatten_positions: additionally close positions - must be chosen explicitly by an admin
