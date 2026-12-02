@@ -36,6 +36,17 @@ These are accepted or not yet fixed. Each states its consequence and whether a f
 - The count of refused closes (P1-1) is kept in memory. A restart starts it over.
 - The persisted state keeps the last 5,000 trades in the runtime blob. The `fills` table keeps all fills.
 
+## Validation costs
+
+- **Spread and slippage are flat.** The validation uses the risk settings' spread and slippage for every instrument
+  (default 5 + 5 bps). Real spreads differ by instrument: a small crypto pair can be much wider than BTC. A
+  per-instrument spread estimate (for example from live quotes) is not implemented.
+- **Sizing assumes a different commission.** Position sizing still assumes `est_commission_bps` (risk settings),
+  not the venue's fee schedule.
+- **The drift check assumes a single regime.** It assumes that live trades come from the same distribution as the
+  validation's unseen-data trades. A regime change shows up as "below", and the check cannot tell it apart from
+  overfitting.
+
 ## Architecture
 
 - `execution/runtime.py` (about 1,700 lines) and `execution/engine.py` (about 1,060 lines) concentrate many

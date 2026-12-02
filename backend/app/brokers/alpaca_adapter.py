@@ -317,6 +317,17 @@ class AlpacaAdapter(BrokerAdapter):
                              index=pd.DatetimeIndex([pd.Timestamp(b["t"]) for b in rows], name="ts")).sort_index()
         return Dataset(frame, DataKind.REALTIME, f"alpaca:{self.feed if not crypto else 'crypto'}")
 
+    # Alpaca's published fees, lowest volume tier: US stocks and ETFs commission-free; crypto 0.25% taker, 0.15% maker
+    # (the same figures as docs/report-crypto-exits.md). Regulatory fees on stock sales (fractions of a basis point) are
+    # left out.
+    CRYPTO_TAKER, CRYPTO_MAKER = 0.0025, 0.0015
+
+    def fee_schedule(self) -> dict | None:
+        from ..domain.fees import CommissionModel
+
+        return {"stock": CommissionModel(), "etf": CommissionModel(),
+                "crypto": CommissionModel(rate=self.CRYPTO_TAKER, maker_rate=self.CRYPTO_MAKER)}
+
     # ---- orders
     flips_in_one_order = False  # Alpaca refuses an order that would turn a position the other way
 

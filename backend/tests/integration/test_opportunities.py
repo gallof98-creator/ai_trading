@@ -74,6 +74,9 @@ def test_validation_needs_several_unseen_periods_and_is_recorded(rt):
     assert good["status"] == "validated" and all(c["passed"] for c in good["checks"]) and len(good["checks"]) == 11
     assert good["profitable_folds"] >= 3 and good["out_of_sample"]["number_of_trades"] >= 20 and good["family"] == "trend_following" and good["horizon"] == "swing"
     assert good["params"]["take_profit_atr"] == 4.0 and good["params"]["stop_atr"] in (1.5, 2.0, 2.5) and "does not mean it will be profitable" in good["caveat"]
+    # The costs it ran with are recorded (and compared on every cycle), with the R profile of its unseen-data trades.
+    assert good["costs"] == rt.cost_signature(CYC)
+    assert good["out_of_sample_r"]["trades"] == good["out_of_sample"]["number_of_trades"] and good["out_of_sample_r"]["std"] > 0
     assert bad["status"] == "rejected" and any(not c["passed"] and "profitable in at least 3 of 4" in c["name"] for c in bad["checks"])
     # The same good numbers on simulated prices are still not a validation.
     assert fake["status"] == "rejected" and [c["name"] for c in fake["checks"] if not c["passed"]] == ["market data, not simulated"]

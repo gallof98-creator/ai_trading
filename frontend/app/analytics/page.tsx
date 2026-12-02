@@ -14,6 +14,7 @@ function Analytics({ user }: { user: User }) {
   const [by, setBy] = useState(GROUPINGS[0][0]);
   const [days, setDays] = useState("");
   const d = useApi(`/api/analytics/trades?by=${by}${days ? `&days=${days}` : ""}`, 60_000);
+  const drift = useApi("/api/analytics/drift", 120_000);
   const act = useAction();
   if (d.error) return <Notice kind="down">{d.error}</Notice>;
   if (!d.data) return <p className="text-sm text-dim">Loading…</p>;
@@ -38,7 +39,7 @@ function Analytics({ user }: { user: User }) {
         <Stat label="P&L without top 3" value={num(t.pnl_base_without_top3)} cls={tone(t.pnl_base_without_top3)} />
         <Stat label="Closed by hand" value={pct(t.manual_close_share, 0)} cls={t.manual_close_share > 0.2 ? "text-warn" : ""} />
         <Stat label="Exit slippage" value={t.with_slippage ? r2(t.avg_slippage_r) : "—"} cls={tone(t.avg_slippage_r)}
-          hint={t.with_slippage ? `stops and targets against their planned level, ${t.with_slippage} trades; worst ${r2(t.worst_slippage_r)}` : "recorded on trades closed from now on"} />
+          hint={t.with_slippage ? `stops and targets against their planned level, ${t.with_slippage} trades (${num(t.avg_slippage_bps)} bps); worst ${r2(t.worst_slippage_r)}. Group by exit to see stops alone.` : "recorded on trades closed from now on"} />
       </div>
       <Panel title="Your manual exits against the system's exits (shadow)">
         {sh.manual_trades === 0 ? <p className="text-sm text-dim">No trade closed by hand.</p> : <>
@@ -50,6 +51,15 @@ function Analytics({ user }: { user: User }) {
               hint={Object.entries(sh.shadow_exit_reasons).map(([k, v]) => `${v} ${label(k)}`).join(" · ")} />
           </div>
           <p className="mt-2 text-xs text-dim">{sh.meaning}</p></>}
+      </Panel>
+      <Panel title="Live against validation (per setup, in R)">
+        {!drift.data ? <p className="text-sm text-dim">Loading…</p> : <>
+          <Table max="max-h-72" empty="No setup has closed trades with a known R yet."
+            head={["Setup", "Timeframe", "Live trades", "Live avg", "Validation avg", "Flag below", "Status"]}
+            rows={drift.data.rows.map((x: Json) => [`${label(x.strategy ?? "")} · ${x.instrument_id}`, x.timeframe, x.live_trades, r2(x.live_mean_r),
+              x.validation_mean_r === null ? "—" : `${r2(x.validation_mean_r)} (${x.validation_trades} trades)`, x.threshold_r === null ? "—" : r2(x.threshold_r),
+              <Badge key="s" kind={x.status === "below" ? "down" : x.status === "consistent" ? "up" : "dim"}>{x.status}</Badge>])} />
+          <p className="mt-2 text-xs text-dim">{drift.data.meaning} Needs at least {drift.data.min_trades} live trades; validations recorded before 2 December have no R reference until retested.</p></>}
       </Panel>
       <Panel title="Breakdown">
         <Table max="max-h-[32rem]" empty="No closed trade yet."

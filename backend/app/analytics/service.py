@@ -180,6 +180,18 @@ class TradeAnalytics:
         return counts
 
     # ------------------------------------------------------------------ statistics
+    def drift(self) -> dict:
+        """Live results of each traded setup against its validation (see report.drift). Information only."""
+        from ..quant_ai import opportunities as opp
+
+        with self.rt.db.session() as session:
+            validations = opp.validations(session, self.rt.clock())
+        rows = report.drift([t.to_dict() for t in self.rt.portfolio.trades], validations, self.cfg.drift_min_trades, self.cfg.drift_z)
+        return {"rows": rows, "min_trades": self.cfg.drift_min_trades, "z": self.cfg.drift_z,
+                "meaning": "Average R of each setup's live trades (manual exits excluded) against the average R of its validation's "
+                           "unseen-data trades. 'below': worse than chance can explain at this sample size: a sign the setup was "
+                           "overfitted or the market changed. Information only; nothing is switched off by itself."}
+
     def report(self, by: tuple[str, ...] = ("asset_class", "strategy", "exit_reason"), since: datetime | None = None) -> dict:
         trades = [t.to_dict() for t in self.rt.portfolio.trades if since is None or t.exit_ts >= since]
         for d in trades:  # older trades: base P&L was always recorded as `pnl`

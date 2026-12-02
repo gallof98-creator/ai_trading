@@ -254,7 +254,7 @@ class Selector:
             vol = math.sqrt(max(float(w @ cov @ w), 0.0) * 252)
             if vol > s.target_volatility:
                 w = w * (s.target_volatility / vol)
-        return {"weights": {int(c): float(x) for c, x in zip(picked, w) if x > 0}, "scores": {int(c): float(score[o]) for c, o in zip(picked, order)},
+        return {"weights": {int(c): float(x) for c, x in zip(picked, w, strict=True) if x > 0}, "scores": {int(c): float(score[o]) for c, o in zip(picked, order, strict=True)},
                 "eligible": int(len(cols)), "note": note}
 
 

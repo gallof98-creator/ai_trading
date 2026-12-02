@@ -123,6 +123,11 @@ class BrokerAdapter(ABC):
         reached the broker, so a retry cannot duplicate it."""
 
     # ---- capability checks ----
+    def fee_schedule(self) -> dict | None:
+        """Commission model per asset class at this venue ({"crypto": CommissionModel, ...}), used by the validation so
+        that a strategy is tested with the costs of the account that will trade it. None: the platform defaults."""
+        return None
+
     # A venue that turns a long into a short (or the reverse) with ONE order. Alpaca does not: the position must be closed
     # first. At such venues two strategies can never hold opposite positions in one instrument (see TradingEngine).
     flips_in_one_order: bool = True

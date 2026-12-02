@@ -146,7 +146,29 @@ def prepare(session: Session, rt, strategy: str, instrument_id: str, timeframe: 
                                                                                                                      if t is not None or not always_take_profit]},
         initial_capital=capital, n_folds=CRITERIA["min_folds"], fixed_params=fixed, base_currency=rt.portfolio.base, limits=rt.user_settings.risk,
         static_fx=_static_fx(rt, instrument_id), instruments=rt.registry.all(), min_trades=3, robustness=True,
-        stress_costs=CRITERIA["stress_cost_multiplier"])
+        stress_costs=CRITERIA["stress_cost_multiplier"],
+        **({"execution": rt.execution_model_for(instrument_id)} if hasattr(rt, "execution_model_for") else {}))
+
+
+def _cost_record(spec: WalkForwardSpec) -> dict:
+    """The costs the validation ran with, in the form of TradingRuntime.cost_signature (compared to retest on a change)."""
+    from dataclasses import asdict
+
+    ex = spec.execution
+    cls = next((i.asset_class.value for i in spec.instruments if i.id == spec.instrument_id), None)
+    commission = ex.commissions.get(cls) if cls else None
+    return {"spread_bps": ex.spread_bps, "slippage_bps": ex.slippage_bps, "stop_slippage_bps": ex.stop_slippage_bps,
+            "commission": asdict(commission) if commission else None}
+
+
+def _r_profile(trades: list[dict]) -> dict:
+    """R multiples of the out-of-sample trades: the reference a live setup is compared with (analytics drift)."""
+    r = [t["r_multiple"] for t in trades if t.get("r_multiple") is not None]
+    if not r:
+        return {"trades": 0, "mean": None, "std": None}
+    mean = sum(r) / len(r)
+    std = (sum((x - mean) ** 2 for x in r) / (len(r) - 1)) ** 0.5 if len(r) > 1 else None
+    return {"trades": len(r), "mean": mean, "std": std}
 
 
 def judge(spec: WalkForwardSpec, result: dict, actor: str, now: datetime) -> tuple[str, dict]:
@@ -205,6 +227,8 @@ def judge(spec: WalkForwardSpec, result: dict, actor: str, now: datetime) -> tup
         "candidate_checks": [{"name": n, "passed": bool(ok)} for n, ok in candidate_checks],
         "out_of_sample": {k: oos.get(k) for k in ("total_return", "max_drawdown", "sharpe_ratio", "sortino_ratio", "number_of_trades")},
         "statistics": stats, "robustness": robust,
+        "costs": _cost_record(spec),
+        "out_of_sample_r": _r_profile([t for f in result["folds"] for t in f.get("oos_trades", [])]),
         "profitable_folds": s.get("profitable_folds", 0), "folds": CRITERIA["min_folds"], "walk_forward_efficiency": s.get("walk_forward_efficiency"),
         "combinations_tested": result["combinations_tested"], "tested_by": actor,
         "valid_until": (now + timedelta(days=CRITERIA["valid_for_days"])).isoformat(),

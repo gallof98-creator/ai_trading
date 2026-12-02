@@ -137,7 +137,7 @@ def orderbook(snapshots: pd.DataFrame) -> pd.DataFrame:
     bid, ask = snapshots["best_bid"].to_numpy(float), snapshots["best_ask"].to_numpy(float)
     mid = (bid + ask) / 2
     out["mid"], out["spread_bps"] = mid, (ask - bid) / mid * 1e4
-    sizes = [(np.asarray(b, float), np.asarray(a, float)) for b, a in zip(snapshots["bid_sz"], snapshots["ask_sz"])]
+    sizes = [(np.asarray(b, float), np.asarray(a, float)) for b, a in zip(snapshots["bid_sz"], snapshots["ask_sz"], strict=True)]
     top_b, top_a = np.array([b[0] for b, _ in sizes]), np.array([a[0] for _, a in sizes])
     out["microprice"] = (bid * top_a + ask * top_b) / (top_a + top_b)
     for label, levels in (("1", 1), ("5", 5), ("all", None)):

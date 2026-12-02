@@ -128,6 +128,9 @@ class AutopilotSettings(BaseModel):
     # The validation may choose "no take profit" (exit on the strategy's own signal or the stop). On: every strategy is
     # validated, and traded, with a take profit.
     always_take_profit: bool = False
+    # Extra slippage (basis points, adverse) on stop fills in the validation backtests. 0 = off. The measured value is
+    # shown in Analytics ("exit slippage", bps per exit reason) for the user to copy here; it is never set by itself.
+    validation_stop_slippage_bps: float = Field(0.0, ge=0, le=500)
     # Entry filters from company events and fundamentals (see quant_ai/filters.py). The earnings and fundamentals filters
     # are part of the validation; the news pause applies in live trading only.
     filters: FilterSettings = Field(default_factory=FilterSettings)
@@ -184,6 +187,11 @@ class AnalyticsSettings(BaseModel):
     # "The next morning" for the exit comparisons: crypto at this local time; stocks and ETFs at the market open.
     morning_time: str = Field("09:00", pattern=r"^\d{2}:\d{2}$")
     morning_timezone: str = Field("Europe/Rome", max_length=64)
+    # Live against validation (analytics drift; information only, it changes nothing in trading): a setup is flagged
+    # once it has `drift_min_trades` live trades and their average R is below the validation's out-of-sample average by
+    # more than `drift_z` standard errors.
+    drift_min_trades: int = Field(10, ge=3, le=1000)
+    drift_z: float = Field(1.645, gt=0, le=5)
 
 
 class UserSettings(BaseModel):

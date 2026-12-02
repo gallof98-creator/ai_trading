@@ -146,3 +146,19 @@ def test_breakdown_groups_by_asset_class_strategy_and_exit_and_compares_manual_e
     assert out["total"]["manual_close_share"] == pytest.approx(2 / 6)
     sh = out["shadow"]
     assert sh["compared"] == 2 and sh["actual_total_r"] == pytest.approx(2.0) and sh["shadow_total_r"] == pytest.approx(4.0)
+
+
+# ---------------------------------------------------------------- live against validation (drift)
+def test_drift_flags_a_setup_whose_live_r_is_below_what_its_validation_explains_by_chance():
+    from app.analytics.report import drift
+
+    val = [{"strategy": "s", "instrument_id": "I", "timeframe": "1h", "status": "validated", "out_of_sample_r": {"trades": 40, "mean": 0.3, "std": 1.0}}]
+    live = lambda rs, **kw: [{"strategy": "s", "instrument_id": "I", "timeframe": "1h", "exit_reason": "stop_loss", "r_multiple": r, **kw} for r in rs]
+    # threshold = 0.3 - 1.645 x 1.0 / sqrt(10) = -0.2202
+    [row] = drift(live([-0.3] * 10), val, 10, 1.645)
+    assert row["status"] == "below" and row["threshold_r"] == pytest.approx(0.3 - 1.645 / 10 ** 0.5) and row["live_mean_r"] == pytest.approx(-0.3)
+    assert drift(live([-0.2] * 10), val, 10, 1.645)[0]["status"] == "consistent"
+    assert drift(live([-1.0] * 9), val, 10, 1.645)[0]["status"] == "too few trades"
+    assert drift(live([-1.0] * 10, ), [], 10, 1.645)[0]["status"] == "not validated"
+    # Manual exits are not the strategy's rule: left out.
+    assert drift(live([-5.0] * 10, exit_reason="closed_at_broker"), val, 10, 1.645) == []

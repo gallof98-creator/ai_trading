@@ -12,6 +12,57 @@ Severity:
 - **P1**: trading blocked or misleading figures.
 - **P2**: performance or usability.
 
+## BUG-2026-12-02d · P1 · Validations ran with built-in costs, not those of the account that trades
+
+- **Found by:** self-audit while implementing P2-1 (stop slippage in the backtest).
+- **Root cause:** RC-1.
+  - `opportunities.prepare()` built `WalkForwardSpec` without `execution=`, so every validation used
+    `ExecutionModel()`: spread 2 bps, slippage 1 bp, commissions `DEFAULT_COMMISSIONS`.
+  - That means 0.1% per side on crypto, while Alpaca charges 0.25% taker.
+  - It also means $0.005/share with a $1 minimum on stocks, while Alpaca charges nothing. On a 200 EUR position that
+    is about 1% per round trip.
+  - Position sizing meanwhile used the risk settings' spread and slippage (5 + 5 bps).
+- **Consequence:** crypto setups were validated as too cheap to trade, roughly 0.24% instead of about 0.70% per round
+  trip. Small stock setups were validated as too expensive.
+- **Fix:**
+  - `TradingRuntime.execution_model_for(instrument)` builds the validation's costs: the Autopilot account's fee
+    schedule (`BrokerAdapter.fee_schedule`; Alpaca: stocks 0, crypto 0.25%/0.15%), and the risk settings' spread and
+    slippage (the same figures sizing assumes).
+  - The costs are recorded on each validation (`costs`). A validation run with other costs is retested.
+- **Effect:** every existing validation is retested over the next cycles. Expect fewer crypto setups to pass and
+  possibly more small-stock setups.
+- **Test:** `test_validations_use_the_costs_of_the_account_that_trades_and_are_redone_when_they_change`; the
+  assertions added to `test_validation_needs_several_unseen_periods_and_is_recorded`.
+
+## IMPROVEMENT-2026-12-02 · P2-1, P2-2, P2-3
+
+**P2-1 · Stop slippage in the validation.**
+- `ExecutionModel.stop_slippage_bps` is adverse slippage on STOP fills only. It is stressed with the other costs.
+- It is set by `autopilot.validation_stop_slippage_bps`, default 0 (off), and appears on the Autonomous page.
+- The measured value is shown in Analytics as `slippage_bps` per exit reason, for the user to copy. It is never set by
+  itself.
+- Test: `test_extra_stop_slippage_worsens_stop_fills_only_and_is_off_by_default`.
+
+**P2-2 · Static checks in the suite.**
+- `tests/test_static_checks.py` runs ruff with F, B, E722, S110 and S112. B008 is ignored, because `Depends()` is the
+  FastAPI idiom. ruff 0.17.6 is pinned in requirements-dev.
+- Findings fixed:
+  - 17 `zip()` calls without `strict=` now raise on a length mismatch instead of silently dropping data. All were
+    equal-length by construction.
+  - 4 unused loop variables. One of them, `n_linked`, is a catalog statistic computed and never shown; it is kept and
+    marked unused.
+
+**P2-3 · Live against validation (drift).**
+- `analytics/report.drift` compares each setup's live mean R (manual exits, crosses and dust excluded) with its
+  validation's out-of-sample mean R, now recorded as `out_of_sample_r`.
+- A setup is flagged "below" when live mean < validation mean − z × validation std / √n, with z = 1.645 and n ≥ 10,
+  both configurable in AnalyticsSettings.
+- It is shown in `/api/analytics/drift`, the Analytics page and the health report (a flagged setup is a problem).
+  Information only.
+- Validations recorded before this change have no R reference until they are retested.
+- Test: `test_drift_flags_a_setup_whose_live_r_is_below_what_its_validation_explains_by_chance` (threshold checked by
+  hand).
+
 ## BUG-2026-12-02a · P0 · Opposite positions of two strategies at a one-net-position broker: closes refused forever
 
 - **Symptom:** health report of 2 December.

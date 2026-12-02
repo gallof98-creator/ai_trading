@@ -202,3 +202,19 @@ def test_two_strategies_with_opposite_positions_keep_separate_books():
     assert b.cash == pytest.approx(100_000 - 50) and b.get_account_balance().equity == pytest.approx(100_000 - 50 + 40)
     with pytest.raises(OrderRejected):
         b.submit_order(order(Side.SELL, qty=5, reduce_only=True, strategy="trend", ts=T0))  # nothing left in that book
+
+
+def test_extra_stop_slippage_worsens_stop_fills_only_and_is_off_by_default():
+    """Plan P2-1: live stops watched by the platform fill at market after the trigger, later than a resting stop. The
+    validation can charge that as extra slippage on stop fills. Off (0) by default: the result is unchanged."""
+    def stopped_at(**model):
+        b = broker(**model)
+        b.submit_order(order(qty=10))
+        entry = bar(b, 0, 100, 101, 99, 100)[0].price
+        b.submit_order(order(Side.SELL, qty=10, type=OrderType.STOP, stop_price=95.0, reduce_only=True, ts=T0))
+        return entry, bar(b, 1, 97, 98, 94, 96)[0].price
+
+    assert stopped_at() == (100.0, 95.0)
+    entry, stop = stopped_at(stop_slippage_bps=20)
+    assert entry == 100.0, "a market entry is not a stop: no extra slippage"
+    assert stop == pytest.approx(95.0 * (1 - 0.002)), "a sell stop fills 20 bps lower"

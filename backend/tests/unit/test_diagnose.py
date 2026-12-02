@@ -32,12 +32,15 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
                "reason": "signal | rejected: the position is no longer held at the broker"} for k in range(6)]
     trades = [{"exit_ts": iso(60), "instrument_id": "CRYPTO:BTC/USD", "strategy": "s", "exit_reason": "closed_at_broker", "evidence_level": "exploration",
                "qty": 1.0, "entry_price": 1.0, "exit_price": 2.0, "pnl_base": 30_000.0, "r_multiple": 40.0}]
-    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent, "/api/trades": trades,
+    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent, "/api/trades": trades, "/api/analytics/drift": {"rows": [
+                                         {"strategy": "s", "instrument_id": "I", "timeframe": "1h", "status": "below", "live_trades": 12,
+                                          "live_mean_r": -0.8, "validation_mean_r": 0.3, "threshold_r": -0.18}]},
                                      "/api/analytics/trades?by=exit_reason": {"total": {"trades": 1}, "rows": [
-                                         {"exit_reason": "stop_loss", "with_slippage": 3, "avg_slippage_r": -0.3, "worst_slippage_r": -1.4}]}})
+                                         {"exit_reason": "stop_loss", "with_slippage": 3, "avg_slippage_r": -0.3, "avg_slippage_bps": -25.0, "worst_slippage_r": -1.4}]}})
     problems, details = out.split("DETAILS")
     assert "buy STOCK:CLS rejected 6 times" in problems and "no longer held" in problems
     assert "DOGE" not in problems, "a refusal that stopped three days ago is history, not a live problem"
     assert "(old, not repeating now) sell CRYPTO:DOGE/USD rejected 30 times" in details and "not a multiple of lot size" in details
-    assert "slippage at stop_loss: 3 trades, average -0.3 R, worst -1.4 R" in details
+    assert "slippage at stop_loss: 3 trades, average -0.3 R (-25.0 bps), worst -1.4 R" in details
     assert "largest: " in details and "closed_at_broker evidence exploration" in details and "R 40.0" in details
+    assert "setup below its validation: s I 1h: 12 live trades average -0.80 R, validation 0.30 R (threshold -0.18)" in problems

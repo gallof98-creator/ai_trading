@@ -270,7 +270,7 @@ class DataLake:
             return []
         out = []
         for directory in sorted({p.parent for p in base.glob("/".join("*" for _ in spec.parts) + "/*.parquet")}):
-            out.append(dict(zip(spec.parts, directory.relative_to(base).parts)))
+            out.append(dict(zip(spec.parts, directory.relative_to(base).parts, strict=True)))
         return out
 
 

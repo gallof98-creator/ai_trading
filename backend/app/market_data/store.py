@@ -24,7 +24,7 @@ class BarStore:
         session.bulk_insert_mappings(BarRow, [
             {"instrument_id": instrument_id, "timeframe": timeframe, "ts_ms": int(t), "open": r[0], "high": r[1], "low": r[2],
              "close": r[3], "volume": r[4], "kind": dataset.kind.value, "source": dataset.source}
-            for t, r in zip(ts_ms, values)
+            for t, r in zip(ts_ms, values, strict=True)
         ])
         session.flush()
         self._refresh_summary(session, instrument_id, timeframe)
@@ -44,7 +44,7 @@ class BarStore:
         session.bulk_insert_mappings(BarRow, [
             {"instrument_id": instrument_id, "timeframe": timeframe, "ts_ms": int(t), "open": r[0], "high": r[1], "low": r[2],
              "close": r[3], "volume": r[4], "kind": dataset.kind.value, "source": dataset.source}
-            for t, r in zip(ts_ms, values)
+            for t, r in zip(ts_ms, values, strict=True)
         ])
         row.bars, row.last_ms = row.bars + len(bars), int(ts_ms[-1])
         sources = sorted(set(row.source.split("+")) | {dataset.source})
@@ -86,7 +86,7 @@ class BarStore:
         rows = session.execute(q.with_only_columns(*columns).order_by(BarRow.ts_ms)).all()
         if not rows:
             return None
-        ts_ms, open_, high, low, close, volume, kind_column, source_column = zip(*rows)
+        ts_ms, open_, high, low, close, volume, kind_column, source_column = zip(*rows, strict=True)
         kinds, sources = set(kind_column), set(source_column)
         # A range stitched from different provenances is reported as the weakest of them.
         kind = DataKind.SIMULATED if "simulated" in kinds else DataKind(sorted(kinds)[0]) if len(kinds) == 1 else DataKind.HISTORICAL

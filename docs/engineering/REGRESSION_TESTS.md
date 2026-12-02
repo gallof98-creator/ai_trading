@@ -2,7 +2,7 @@
 
 ## How to run
 
-The suite has 500 test cases and takes about 14 minutes:
+The suite has 504 test cases and takes about 15 minutes:
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q -p no:warnings
@@ -31,6 +31,10 @@ git stash pop
 | Two strategies never hold opposite positions at a one-net-position broker; existing overlaps close internally | `test_closing_one_of_two_opposite_positions_at_a_one_net_position_broker_crosses_them_in_the_books`, `test_closing_the_larger_side_crosses_the_overlap_and_sells_only_what_the_broker_holds`, `test_no_strategy_opens_a_position_opposite_to_another_ones_at_a_one_net_position_broker` |
 | Shorts validated and proposed only where the trading account can open them | `test_shorts_are_validated_and_proposed_only_where_the_trading_account_can_open_them` |
 | The health report separates live problems from history | `tests/unit/test_diagnose.py` |
+| Validations use the costs of the account that trades, and are redone when they change | `test_validations_use_the_costs_of_the_account_that_trades_and_are_redone_when_they_change` |
+| Extra stop slippage applies to stop fills only and is off by default | `test_extra_stop_slippage_worsens_stop_fills_only_and_is_off_by_default` |
+| Live results are compared with the validation (drift) | `test_drift_flags_a_setup_whose_live_r_is_below_what_its_validation_explains_by_chance` |
+| Static checks: no silent exception, no truncating zip, no unused names | `tests/test_static_checks.py` |
 | Journal equals broker executions | `test_the_fill_journal_keeps_what_the_broker_executed_while_the_books_close_the_remainder` |
 | Books follow actions taken at the broker | `test_a_position_closed_in_alpacas_own_app_is_booked_at_its_price_and_never_sold_again`, `test_a_partial_close_in_alpacas_app_keeps_the_rest_protected_and_an_own_position_is_adopted` |
 | Sizing on the trading account only | `test_positions_are_sized_on_the_capital_of_the_account_that_trades_not_on_all_accounts`, `test_position_size_keeps_the_loss_including_costs_within_the_risk_budget` |

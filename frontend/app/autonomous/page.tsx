@@ -155,6 +155,7 @@ function AutopilotPanel({ canTrade, isAdmin, strategies, accounts }: { canTrade:
             <Field label="Instruments added per day"><input type="number" min="1" max="200" className="w-24" value={cfg.universe_step ?? 40} onChange={(e) => set("universe_step", Number(e.target.value))} /></Field>
             <Field label={`Processor cores for validation (0 = automatic, now ${st.validation_workers ?? 1})`}><input type="number" min="0" max="32" className="w-24" value={cfg.validation_workers ?? 0} onChange={(e) => set("validation_workers", Number(e.target.value))} /></Field>
             <Field label="Intraday history (months, 0 = off)"><input type="number" min="0" max="24" className="w-24" value={cfg.intraday_history_months ?? 6} onChange={(e) => set("intraday_history_months", Number(e.target.value))} /></Field>
+            <Field label="Extra stop slippage in validation (bps, 0 = off; see Analytics › exit slippage)"><input type="number" min="0" max="500" step="any" className="w-24" value={cfg.validation_stop_slippage_bps ?? 0} onChange={(e) => set("validation_stop_slippage_bps", Number(e.target.value))} /></Field>
             <Field label="Intraday stock history from"><select value={cfg.intraday_feed ?? "iex"} onChange={(e) => set("intraday_feed", e.target.value)}>
               <option value="iex">IEX (same feed as live prices)</option><option value="sip">Consolidated tape (15 min delayed)</option></select></Field>
           </div>

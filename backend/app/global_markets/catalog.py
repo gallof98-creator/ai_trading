@@ -146,7 +146,7 @@ def enrich_with_figi(session: Session, figi: OpenFigi, limit: int) -> dict:
             exch = EXCHANGES[s.exchange].providers.get("openfigi") if s.exchange in EXCHANGES else None
             jobs.append({"isin": s.isin, "exch": exch} if s.isin else {"ticker": s.ticker.replace(".", "/") if s.exchange == "US" else s.ticker, "exch": exch})
         results = figi.lookup(jobs)
-        for s, hit in zip(batch, results):
+        for s, hit in zip(batch, results, strict=True):
             s.figi_checked_at = now
             out["checked"] += 1
             if not hit or not hit.get("figi"):
@@ -238,7 +238,7 @@ def coverage_report(session: Session) -> dict:
         select(BarSeries.instrument_id).where(BarSeries.kind != "simulated", BarSeries.timeframe == "1d", BarSeries.last_ms < cutoff_ms)))
         .group_by(Security.exchange)).all())
     per: dict[str, dict] = {}
-    for code, status, kind, n, n_isin, n_figi, n_linked in rows:
+    for code, status, kind, n, n_isin, n_figi, _n_linked in rows:
         e = per.setdefault(code, {"discovered": 0, "active": 0, "delisted": 0, "with_isin": 0, "with_figi": 0, "by_type": {t: 0 for t in SECURITY_TYPES},
                                   "equities_active": 0})
         e["discovered"] += n

@@ -68,6 +68,14 @@ when a real defect earned it.
      net, not −1R.
    - Separate execution defects from strategy edge before acting.
 
+## Validate the way it is traded (learned 2 December, second change)
+
+Every input of a validation must come from the account that will trade it: shorts (`can_short`), costs
+(`execution_model_for`), and filters and profile (same functions). When adding a validation input, record it on the
+validation and add it to the retest trigger in `Autopilot._validate`.
+
+Run `ruff check app --select F,B,E722,S110,S112 --ignore B008`, or `tests/test_static_checks.py`, before committing.
+
 ## Scoping a fix (learned 2 December)
 
 - Before forbidding a behaviour, search the tests for one that documents it as intended (`grep -rn "<concept>" tests`).

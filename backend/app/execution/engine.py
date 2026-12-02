@@ -1097,7 +1097,7 @@ class TradingEngine:
         return self.orders[order.id]
 
     def _resolve_unconfirmed(self, ts: datetime) -> None:
-        for oid, since in list(self._unconfirmed.items()):
+        for oid in list(self._unconfirmed):
             order = self.orders.get(oid)
             if order is None:
                 self._unconfirmed.pop(oid, None)

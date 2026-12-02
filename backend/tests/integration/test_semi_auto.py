@@ -1056,6 +1056,7 @@ def test_each_trade_records_its_evidence_level_and_the_slippage_of_its_exit_agai
     t = rt.portfolio.trades[-1]
     assert t.exit_reason == "stop_loss" and t.evidence_level == "exploration"
     assert t.planned_exit == pytest.approx(67_000.0) and t.slippage_r == pytest.approx(-0.2)   # (66,800 - 67,000) / 1,000
+    assert t.slippage_bps == pytest.approx(-200 / 67_000 * 10_000)                              # -29.85 bps
     assert t.r_multiple == pytest.approx(-1.2)                                                 # hand check: 0.01 x -1,200 / (0.01 x 1,000)
     report = rt.analytics.report(("evidence_level",))
     [row] = report["rows"]
@@ -1233,4 +1234,22 @@ def test_two_strategies_long_the_same_stock_at_alpaca_each_close_frees_only_its_
     assert len(sells) == 1 and float(sells[0]["qty"]) == 10
     still = [o for o in fake.orders.values() if o["status"] in ("new", "accepted") and o["type"] != "market"]
     assert [float(o["qty"]) for o in still] == [5.0], "the other strategy's exit must stay in place"
+    rt.live.stop()
+
+
+
+def test_validations_use_the_costs_of_the_account_that_trades_and_are_redone_when_they_change(tmp_path):
+    """Every validation used the built-in costs whatever the account: 0.1% per side on crypto (Alpaca charges 0.25%) and
+    $1 minimum per stock order (Alpaca charges nothing). It now uses the Autopilot account's fee schedule and the risk
+    settings' spread and slippage, records them, and is redone when they change."""
+    fake, rt, iid, key = crypto_at_alpaca(tmp_path, 0.01, 0.01)
+    rt.user_settings = rt.user_settings.model_copy(update={"autopilot": rt.user_settings.autopilot.model_copy(update={"broker_id": "alpaca-paper"})})
+    model = rt.execution_model_for(iid)
+    assert model.commissions["crypto"].rate == 0.0025 and model.commissions["crypto"].maker_rate == 0.0015
+    assert model.commissions["stock"].per_unit == 0 and model.commissions["stock"].minimum == 0
+    assert (model.spread_bps, model.slippage_bps, model.stop_slippage_bps) == (rt.user_settings.risk.est_spread_bps, rt.user_settings.risk.est_slippage_bps, 0.0)
+    sig = rt.cost_signature(iid)
+    assert sig["commission"]["rate"] == 0.0025
+    rt.user_settings = rt.user_settings.model_copy(update={"autopilot": rt.user_settings.autopilot.model_copy(update={"validation_stop_slippage_bps": 15.0})})
+    assert rt.cost_signature(iid) != sig and rt.execution_model_for(iid).stop_slippage_bps == 15.0
     rt.live.stop()

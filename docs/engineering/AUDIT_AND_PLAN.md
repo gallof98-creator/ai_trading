@@ -82,6 +82,11 @@ Each item ends with a regression test and an update of BUG_HISTORY.
 
 P1-1 to P1-5. Details in BUG_HISTORY ("IMPROVEMENT-2026-11-30b"). The next items are P2-1 to P3-1 below.
 
+### Done 2 December (second change)
+
+P2-1, P2-2 and P2-3, plus BUG-2026-12-02d (validation costs), found while doing P2-1. See BUG_HISTORY. The remaining
+item is P3-1 (split `runtime.py`).
+
 ### Next
 
 | # | Prio | Item | Why | Acceptance |

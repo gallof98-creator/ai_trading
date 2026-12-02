@@ -455,7 +455,9 @@ class Autopilot:
                       # validated without a take profit, which the user now requires
                       or (cfg.always_take_profit and (v.get("params") or {}).get("take_profit_atr", 0) is None)
                       # the crypto profile's rules changed (or were switched on or off) since it was tested
-                      or v.get("profile") != self.rt.profile_signature(v["instrument_id"]) else v["status"])
+                      or v.get("profile") != self.rt.profile_signature(v["instrument_id"])
+                      # tested with other costs than those of the account that trades it (fees, spread, slippage)
+                      or v.get("costs") != self.rt.cost_signature(v["instrument_id"]) else v["status"])
                      for v in current}
             # Setups that were tradable (validated or candidate when last tested) are retested first: after a change of
             # criteria or filters, what could trade comes back in the first cycles instead of waiting behind every
@@ -506,7 +508,7 @@ class Autopilot:
                         self._note("validation", f"{strategy} on {iid} {tf}: {str(exc)[:160]}", "warning")
             submitted += len(specs)
             left = deadline - time.perf_counter()
-            results = self.pool.run_keyed(list(zip(labels, specs)), cfg.validation_workers, timeout=max(left, 0.01),
+            results = self.pool.run_keyed(list(zip(labels, specs, strict=True)), cfg.validation_workers, timeout=max(left, 0.01),
                                           min_done=workers if queue else None)
             for (strategy, iid, tf), spec, outcome in results:
                 if isinstance(outcome, Exception):  # e.g. too little history for this timeframe

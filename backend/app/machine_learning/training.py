@@ -103,7 +103,7 @@ def train_and_evaluate(bars: pd.DataFrame, model_name: str, params: dict | None 
     if last is not None:
         model, test = last
         perm = permutation_importance(model, Xv[test], yv[test], scoring="neg_brier_score", n_repeats=5, random_state=seed)
-        importance = sorted(({"feature": f, "importance": float(m), "std": float(s)} for f, m, s in zip(X.columns, perm.importances_mean, perm.importances_std)),
+        importance = sorted(({"feature": f, "importance": float(m), "std": float(s)} for f, m, s in zip(X.columns, perm.importances_mean, perm.importances_std, strict=True)),
                             key=lambda d: -d["importance"])
     record = {
         "model": model_name, "params": params or {}, "seed": seed, "horizon": horizon, "atr_multiple": atr_multiple,

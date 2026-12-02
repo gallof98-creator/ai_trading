@@ -45,6 +45,7 @@ def metrics(trades: list[dict], min_sample: int) -> dict:
         "with_slippage": len([t for t in trades if t.get("slippage_r") is not None]),
         "avg_slippage_r": _avg([t["slippage_r"] for t in trades if t.get("slippage_r") is not None]),
         "worst_slippage_r": min([t["slippage_r"] for t in trades if t.get("slippage_r") is not None], default=None),
+        "avg_slippage_bps": _avg([t["slippage_bps"] for t in trades if t.get("slippage_bps") is not None]),
         "insufficient_sample": n < min_sample,
     }
     # Below the minimum sample a win rate is noise: it is not shown.
@@ -90,3 +91,39 @@ def shadow_summary(trades: list[dict], min_sample: int) -> dict:
             "insufficient_sample": len(done) < min_sample,
             "meaning": "R of the trades you closed by hand, against the R the system's own exit (stop, take profit, strategy "
                        "signal) would have given on the same trades. Positive difference: your manual exits added value."}
+
+
+NOT_THE_STRATEGYS_EXIT = (*MANUAL_REASONS, "internal_cross", "dust")  # exits that say nothing about the strategy's own rule
+
+
+def drift(trades: Iterable[dict], validations: Iterable[dict], min_trades: int, z: float) -> list[dict]:
+    """Each traded setup (strategy x instrument x timeframe) against its validation, in R per trade.
+
+    Reference: the mean and standard deviation of R of the validation's out-of-sample trades. Flagged ("below") when at
+    least `min_trades` live trades average less than reference mean - z x reference std / sqrt(live trades): live
+    results worse than the validation can explain by chance. Manual exits, internal crosses and dust are left out (they
+    are not the strategy's rule). Information only: nothing in trading depends on it."""
+    ref = {(v["strategy"], v["instrument_id"], v["timeframe"]): v for v in validations}
+    groups: dict[tuple, list[float]] = {}
+    for t in trades:
+        if t.get("r_multiple") is None or t.get("exit_reason") in NOT_THE_STRATEGYS_EXIT or not t.get("timeframe"):
+            continue
+        groups.setdefault((t.get("strategy"), t["instrument_id"], t["timeframe"]), []).append(t["r_multiple"])
+    rows = []
+    for key, r in groups.items():
+        v = ref.get(key) or {}
+        oos = v.get("out_of_sample_r") or {}
+        live = sum(r) / len(r)
+        row = {"strategy": key[0], "instrument_id": key[1], "timeframe": key[2], "live_trades": len(r), "live_mean_r": live,
+               "validation_status": v.get("status"), "validation_trades": oos.get("trades"), "validation_mean_r": oos.get("mean"),
+               "validation_std_r": oos.get("std"), "threshold_r": None}
+        if not oos.get("trades") or oos.get("mean") is None or oos.get("std") is None:
+            row["status"] = "no reference" if v else "not validated"
+        elif len(r) < min_trades:
+            row["status"] = "too few trades"
+        else:
+            row["threshold_r"] = oos["mean"] - z * oos["std"] / len(r) ** 0.5
+            row["status"] = "below" if live < row["threshold_r"] else "consistent"
+        rows.append(row)
+    order = {"below": 0, "consistent": 1, "too few trades": 2, "no reference": 3, "not validated": 4}
+    return sorted(rows, key=lambda x: (order[x["status"]], x["live_mean_r"]))

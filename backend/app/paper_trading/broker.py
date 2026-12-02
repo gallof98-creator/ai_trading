@@ -43,6 +43,10 @@ class ExecutionModel:
     # Perpetual futures (instruments with perpetual=True): funding per 8-hour interval as a fraction of notional, paid by
     # longs to shorts when positive. Spread evenly over time (an approximation of the 8-hourly payments).
     funding_rate_8h: float = 0.0
+    # Extra adverse slippage on STOP fills, beyond the half spread and ordinary slippage. Live stops watched by the
+    # platform (crypto and fractional shares at Alpaca) fill at market after the trigger, so later than the level a
+    # resting stop would. 0 = off (a stop fills at its level + half spread + slippage, as before).
+    stop_slippage_bps: float = 0.0
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -275,7 +279,8 @@ class SimulatedBroker(BrokerAdapter):
             if qty <= 0:
                 return []  # no liquidity left in this bar; keep working
         sign = order.side.sign
-        penalty = (self.execution.spread_bps / 2 + self.execution.slippage_bps) / 10_000 if taker else 0.0
+        penalty = (self.execution.spread_bps / 2 + self.execution.slippage_bps
+                   + (self.execution.stop_slippage_bps if order.type is OrderType.STOP else 0.0)) / 10_000 if taker else 0.0
         price = ref_price * (1 + sign * penalty)
 
         # Margin check for the part of the fill that opens or increases exposure.

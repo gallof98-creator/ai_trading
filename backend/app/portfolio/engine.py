@@ -75,6 +75,7 @@ class ClosedTrade:
     # was from it, in R (per unit, signed: negative = worse than planned). None when the exit had no planned level.
     planned_exit: float | None = None
     slippage_r: float | None = None
+    slippage_bps: float | None = None  # the same, in basis points of the planned price (what the validation setting takes)
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -201,7 +202,9 @@ class PortfolioEngine:
                             r_multiple=net / risk if risk else None,
                             evidence_level=self.evidence_of(key), planned_exit=planned_exit,
                             slippage_r=((fill.price - planned_exit) * direction / s.initial_stop_distance
-                                        if planned_exit is not None and s.initial_stop_distance else None))
+                                        if planned_exit is not None and s.initial_stop_distance else None),
+                            slippage_bps=((fill.price - planned_exit) * direction / planned_exit * 10_000
+                                          if planned_exit else None))
         self.trades.append(trade)
         s.funding -= funding
         s.entry_commission -= entry_share

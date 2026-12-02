@@ -71,11 +71,11 @@ def monthly_returns(equity: pd.Series, initial_capital: float) -> list[dict]:
         return []
     month_end = equity.resample("ME").last().dropna()
     prev = month_end.shift(1).fillna(initial_capital)
-    return [{"month": ts.strftime("%Y-%m"), "return": float(v / p - 1)} for ts, v, p in zip(month_end.index, month_end, prev)]
+    return [{"month": ts.strftime("%Y-%m"), "return": float(v / p - 1)} for ts, v, p in zip(month_end.index, month_end, prev, strict=True)]
 
 
 def trade_distribution(trades: list[ClosedTrade], bins: int = 20) -> list[dict]:
     if not trades:
         return []
     counts, edges = np.histogram([t.pnl for t in trades], bins=min(bins, max(1, len(trades))))
-    return [{"from": float(a), "to": float(b), "count": int(c)} for a, b, c in zip(edges[:-1], edges[1:], counts)]
+    return [{"from": float(a), "to": float(b), "count": int(c)} for a, b, c in zip(edges[:-1], edges[1:], counts, strict=True)]

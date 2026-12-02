@@ -193,6 +193,39 @@ class TradingRuntime:
             return None
         return self.user_settings.crypto_profile.signature() if crypto else None
 
+    def execution_model_for(self, instrument_id: str):
+        """The costs a validation of this instrument is run with: those of the account the Autopilot trades (its fee
+        schedule: Alpaca charges no stock commission and 0.25% on crypto), the spread and slippage of the risk settings
+        (the same figures position sizing assumes), and the optional extra stop slippage. Before, every validation used
+        the built-in defaults whatever the account: 0.1% on crypto (too low for Alpaca) and $1 minimum per stock order
+        (too high for small positions at Alpaca)."""
+        from ..domain.fees import DEFAULT_COMMISSIONS
+        from ..paper_trading.broker import ExecutionModel
+
+        risk = self.user_settings.risk
+        commissions = dict(DEFAULT_COMMISSIONS)
+        broker = self.autopilot._broker() if getattr(self, "autopilot", None) else None
+        if broker:
+            try:
+                commissions.update(self.brokers.get(broker).fee_schedule() or {})
+            except BrokerError as exc:
+                log.warning("fee_schedule_unavailable", broker_id=broker, error=str(exc))
+        return ExecutionModel(spread_bps=risk.est_spread_bps, slippage_bps=risk.est_slippage_bps, commissions=commissions,
+                              stop_slippage_bps=self.user_settings.autopilot.validation_stop_slippage_bps)
+
+    def cost_signature(self, instrument_id: str) -> dict | None:
+        """What a validation's costs depend on, for this instrument: a validation run with other costs is redone."""
+        from dataclasses import asdict
+
+        try:
+            cls = self.registry.get(instrument_id).asset_class.value
+        except KeyError:
+            return None
+        model = self.execution_model_for(instrument_id)
+        commission = model.commissions.get(cls)
+        return {"spread_bps": model.spread_bps, "slippage_bps": model.slippage_bps, "stop_slippage_bps": model.stop_slippage_bps,
+                "commission": asdict(commission) if commission else None}
+
     def reference_regime(self, prof) -> pd.Series | None:
         """Regime of the reference instrument (bitcoin) on its stored daily bars; recomputed when a new daily bar arrives."""
         from ..strategies.profile import regime_daily

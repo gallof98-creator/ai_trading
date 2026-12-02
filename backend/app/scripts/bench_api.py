@@ -99,7 +99,7 @@ def main() -> None:
         rows, errors = [], 0
         for ep in ENDPOINTS:
             times, size, q, status = [], 0, 0, 0
-            for k in range(args.repeat):
+            for _ in range(args.repeat):
                 queries[0] = 0
                 t = time.perf_counter()
                 r = client.get(ep, headers=headers)

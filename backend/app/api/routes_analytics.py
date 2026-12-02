@@ -28,6 +28,13 @@ def trades(by: str = Query("asset_class,strategy,exit_reason", max_length=200), 
         return rt.analytics.report(keys, since=rt.clock() - timedelta(days=days) if days else None)
 
 
+@router.get("/drift")
+def drift(_: User = Depends(viewer), rt: TradingRuntime = Depends(get_runtime)) -> dict:
+    """Each traded setup's live R against its validation's out-of-sample R; flags setups doing worse than chance explains."""
+    with rt.lock:
+        return rt.analytics.drift()
+
+
 @router.post("/refresh")
 def refresh(_: User = Depends(trader), rt: TradingRuntime = Depends(get_runtime)) -> dict:
     """Fill in what older trades lack (base P&L, initial risk, shadows) and follow the open shadow exits on the stored prices."""

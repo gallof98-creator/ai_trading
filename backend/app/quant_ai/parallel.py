@@ -66,11 +66,11 @@ class ValidationPool:
         items = [(k, sp) for k, sp in items if k not in self._carry]
         if workers <= 1:
             outcomes = self.run([sp for _, sp in items], 1, timeout, progress)
-            return [(k, sp, o) for (k, sp), o in zip(items, outcomes) if o is not None]
+            return [(k, sp, o) for (k, sp), o in zip(items, outcomes, strict=True) if o is not None]
         try:
             pool = self._pool(workers)
             now = time.monotonic()
-            for k, (sp, fut, at) in list(self._carry.items()):
+            for k, (_sp, fut, at) in list(self._carry.items()):
                 if now - at > self.max_carry_seconds:  # stuck: dropped, it will be started again
                     fut.cancel()
                     del self._carry[k]
@@ -81,7 +81,7 @@ class ValidationPool:
             self.close()
             self._carry.clear()
             outcomes = self._sequential_all([sp for _, sp in items], timeout, progress)
-            return [(k, sp, o) for (k, sp), o in zip(items, outcomes) if o is not None]
+            return [(k, sp, o) for (k, sp), o in zip(items, outcomes, strict=True) if o is not None]
         futures = {fut: k for k, (_, fut, _) in self._carry.items()}
         done: list[tuple] = []
         try:

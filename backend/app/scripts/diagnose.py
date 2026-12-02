@@ -173,6 +173,15 @@ def main() -> None:
     for r in lv.get("rows", []):
         notes.append(f"  evidence {r.get('evidence_level')}: {r.get('trades')} trades, net {round(r.get('pnl_base') or 0, 2)}, R {r.get('expectancy_r')}")
 
+    dr = get("/api/analytics/drift") or {}
+    for r in dr.get("rows", []):
+        if r.get("status") == "below":
+            problems.append(f"setup below its validation: {r['strategy']} {r['instrument_id']} {r['timeframe']}: {r['live_trades']} live trades "
+                            f"average {r['live_mean_r']:.2f} R, validation {r['validation_mean_r']:.2f} R (threshold {r['threshold_r']:.2f})")
+    counts = Counter(r.get("status") for r in dr.get("rows", []))
+    if counts:
+        notes.append("live against validation: " + ", ".join(f"{n} {k}" for k, n in counts.most_common()))
+
     # ---- notifications
     notes_raw = (get("/api/notifications?limit=200") or {}).get("items", [])
     crit = Counter(n["title"][:90] for n in notes_raw if n.get("severity") == "critical")
@@ -196,7 +205,8 @@ def main() -> None:
                          f"worst {t_all.get('worst_slippage_r')} R")
         for r in an.get("rows", []):
             if r.get("with_slippage"):
-                notes.append(f"  slippage at {r.get('exit_reason')}: {r['with_slippage']} trades, average {r.get('avg_slippage_r')} R, worst {r.get('worst_slippage_r')} R")
+                notes.append(f"  slippage at {r.get('exit_reason')}: {r['with_slippage']} trades, average {r.get('avg_slippage_r')} R "
+                             f"({r.get('avg_slippage_bps')} bps), worst {r.get('worst_slippage_r')} R")
         # The largest results: a few trades can make a whole group look good (or bad). Check them before trusting an average.
         trades = get("/api/trades?limit=2000") or []
         big = sorted([t for t in trades if t.get("pnl_base") is not None], key=lambda t: abs(t["pnl_base"]), reverse=True)[:8]

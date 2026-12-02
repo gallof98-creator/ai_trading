@@ -57,7 +57,7 @@ def _grid(spec: WalkForwardSpec) -> list[dict]:
     keys = sorted(spec.param_grid)
     combos = []
     for values in itertools.product(*(spec.param_grid[k] for k in keys)):
-        params = {**spec.fixed_params, **dict(zip(keys, values))}
+        params = {**spec.fixed_params, **dict(zip(keys, values, strict=True))}
         try:
             create_strategy(spec.strategy, params)
         except ValueError:
@@ -73,6 +73,7 @@ def _grid(spec: WalkForwardSpec) -> list[dict]:
 def stressed(execution: ExecutionModel, factor: float) -> ExecutionModel:
     """The same execution model with spread, slippage and every commission multiplied by `factor`."""
     return replace(execution, spread_bps=execution.spread_bps * factor, slippage_bps=execution.slippage_bps * factor,
+                   stop_slippage_bps=execution.stop_slippage_bps * factor,
                    commissions={k: replace(c, rate=c.rate * factor, per_unit=c.per_unit * factor, minimum=c.minimum * factor)
                                 for k, c in execution.commissions.items()})
 
