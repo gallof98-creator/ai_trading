@@ -76,6 +76,11 @@ validation and add it to the retest trigger in `Autopilot._validate`.
 
 Run `ruff check app --select F,B,E722,S110,S112 --ignore B008`, or `tests/test_static_checks.py`, before committing.
 
+## Test counts (learned 2 December)
+
+Count tests with `pytest --collect-only -q` and sum the per-file counts. Never count progress dots: log lines interleave
+with them, and that count gave 437 instead of 507. Check that a number is plausible before writing it anywhere.
+
 ## Anything that removes a position from the books needs a value bound (learned 2 December)
 
 Dust write-offs, internal crosses and reconciliation tolerances act without an order. Each one must be bounded by
