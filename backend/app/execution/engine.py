@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 
 from ..brokers.base import BrokerError, BrokerManager, OrderRejected, RetryableBrokerError, UnsupportedOperation
+from ..core.logging import get_logger
 from ..database.settings_store import RiskLimits
 from ..domain.models import Fill, Instrument, Order, OrderStatus, OrderType, Side, Signal, TradingMode
 from ..instruments.registry import InstrumentRegistry
@@ -25,6 +26,8 @@ from ..risk.engine import RiskEngine
 from ..risk.models import EmergencyAction, Exposure, OrderIntent, PortfolioState, RiskEventRecord
 from ..risk.sizing import position_size
 from ..strategies.base import Strategy
+
+log = get_logger(__name__)
 
 
 @dataclass
@@ -140,6 +143,7 @@ class TradingEngine:
         self._entry_protection: dict[str, tuple[Key, tuple]] = {}
         # Automatic closes refused by the broker, per slice: [refusals in a row, last attempt, last reason] (see _close_slice)
         self._close_refusals: dict[Key, list] = {}
+        self._dust_refused: set[Key] = set()  # slices below the smallest order but worth too much to write off (alerted once)
         self.protections: dict[Key, Protection] = {}
         self.approvals: dict[str, PendingApproval] = {}
         self._n = 0
@@ -449,8 +453,8 @@ class TradingEngine:
         prot.partial_done = True
         inst = self.registry.get(key[1])
         qty = inst.round_qty(abs(s.qty) * prot.partial_fraction)
-        if qty <= 0 or qty >= abs(s.qty):
-            return None
+        if qty < inst.smallest_order - 1e-12 or abs(s.qty) - qty < inst.smallest_order - 1e-12:
+            return None  # the part, or what would be left, is below the smallest order: the whole position runs to its exits
         oid = self._new_id()
         order = Order(id=oid, client_order_id=f"{oid}:partial_take_profit", broker_id=key[0], instrument_id=key[1],
                       side=Side.SELL if s.qty > 0 else Side.BUY, qty=qty, reduce_only=True, strategy=key[2], reason="partial_take_profit",
@@ -548,7 +552,8 @@ class TradingEngine:
         # the whole lots (a venue refuses anything else) and a remainder below one lot, which no venue can sell, is written off.
         lots = inst.round_qty(abs(qty))
         if lots < inst.smallest_order - 1e-12:
-            return self._write_off_dust(key, ts)
+            self._write_off_dust(key, ts)
+            return None
         oid = self._new_id()
         order = Order(id=oid, client_order_id=f"{oid}:{reason}", broker_id=broker_id, instrument_id=instrument_id,
                       side=Side.SELL if qty > 0 else Side.BUY, qty=lots, reduce_only=True, strategy=strategy, reason=reason,
@@ -619,13 +624,27 @@ class TradingEngine:
                                f"closed in the books at {price:g}, no order sent for that part.")
         return crossed
 
-    def _write_off_dust(self, key: Key, ts: datetime) -> None:
+    def _write_off_dust(self, key: Key, ts: datetime) -> bool:
         """A position smaller than one lot cannot be sold anywhere: it leaves the books at the last price (exit "dust"),
         its stop and target are withdrawn, and the coins left at the broker are tolerated by the reconciliation."""
         qty = self.portfolio.qty(key)
         price = self.portfolio.prices.get(key[1])
         if qty == 0 or not price:
-            return None
+            return False
+        inst = self.registry.get(key[1])
+        try:
+            value = abs(qty) * price * inst.contract_multiplier * self._fx(inst.quote_currency, ts)
+        except Exception as exc:  # no rate: the value is unknown, so it is not treated as dust
+            log.warning("dust_value_unknown", instrument_id=key[1], error=type(exc).__name__)
+            value = float("inf")
+        if value > self._limits().dust_max_value:
+            if key not in self._dust_refused:
+                self._dust_refused.add(key)
+                self.journal.alert(ts, "execution", "critical", f"Position in {key[1]} below the venue's smallest order but worth {value:,.2f}",
+                                   f"{abs(qty):g} {key[1]} ({key[2]}) is less than the smallest order ({inst.smallest_order:g}) at {key[0]}, so no order can "
+                                   f"close it, yet it is worth more than the dust limit ({self._limits().dust_max_value:g}). It stays in the books: check "
+                                   f"the instrument's minimum order and close it at the broker if needed.")
+            return False
         self._book_without_broker(key, abs(qty), price, "dust", ts)
         prot = self.protections.pop(key, None)
         for resting in (prot.stop_order, prot.target_order) if prot else ():
@@ -633,7 +652,7 @@ class TradingEngine:
                 self._cancel(resting, ts)
         self.journal.alert(ts, "execution", "info", f"Remainder below one lot written off: {key[1]}",
                            f"{abs(qty):g} left after the close (fee taken in coins) cannot be sold; removed from the books at {price:g}")
-        return None
+        return True
 
     def _free_reserved(self, key: Key, ts: datetime) -> bool:
         """At brokers where a resting order reserves the shares it covers (Alpaca: "held for orders"), no other order may
@@ -864,6 +883,11 @@ class TradingEngine:
             lots = inst.round_qty(order.qty)
             if lots < inst.smallest_order - 1e-12:
                 self._entry_protection.pop(order.id, None)
+                if abs(self.portfolio.qty(key)) < inst.smallest_order - 1e-12 and self._write_off_dust(key, ts):
+                    # the whole slice is below the smallest order (a strategy exit, the chart, a rebalance...): it leaves the
+                    # books as dust, as a stop or target would make it, instead of being refused again at every bar
+                    return self._record(order.model_copy(update={"status": OrderStatus.CANCELLED, "updated_at": ts,
+                                                                 "reason": f"{order.reason or ''} | below the smallest order ({inst.smallest_order:g}): written off as dust; nothing sent".strip(" |")}))
                 return self._reject(order, f"less than the smallest order ({inst.smallest_order:g}) to close: no venue accepts it; nothing was sent", ts)
             if lots != order.qty:
                 order = order.model_copy(update={"qty": lots})

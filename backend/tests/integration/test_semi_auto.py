@@ -267,7 +267,8 @@ class FakeAlpaca:
             return None
         if side == "sell":   # opening (or adding to) a short
             asset = next((a for a in self.assets if a["symbol"] == sym), {})
-            if not (asset.get("shortable") and asset.get("easy_to_borrow", True)):
+            etb = asset["borrow_status"] == "easy_to_borrow" if asset.get("borrow_status") else asset.get("easy_to_borrow", True)
+            if not (asset.get("shortable") and etb):
                 return "asset is not shortable"
         return None
 
@@ -1252,4 +1253,57 @@ def test_validations_use_the_costs_of_the_account_that_trades_and_are_redone_whe
     assert sig["commission"]["rate"] == 0.0025
     rt.user_settings = rt.user_settings.model_copy(update={"autopilot": rt.user_settings.autopilot.model_copy(update={"validation_stop_slippage_bps": 15.0})})
     assert rt.cost_signature(iid) != sig and rt.execution_model_for(iid).stop_slippage_bps == 15.0
+    rt.live.stop()
+
+
+
+def test_borrow_status_decides_short_sales_at_alpaca_and_the_deprecated_flag_is_only_a_fallback(tmp_path):
+    """alpaca-py 0.45 marks `easy_to_borrow` deprecated in favour of `borrow_status`. A stock Alpaca lists as
+    borrow_status "easy_to_borrow" with the old flag false must be shortable, and "hard_to_borrow" must not."""
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    alpaca, aapl = rt.brokers.get("alpaca-paper"), rt.registry.get("STOCK:AAPL")
+    asset = alpaca.assets["AAPL"]                      # Alpaca's asset list as read at connect
+    asset.update(easy_to_borrow=False, borrow_status="easy_to_borrow")
+    assert alpaca.can_short(aapl)
+    asset.update(easy_to_borrow=True, borrow_status="hard_to_borrow")
+    assert not alpaca.can_short(aapl)
+    asset.pop("borrow_status")
+    assert alpaca.can_short(aapl)                      # old flag only: still honoured
+    rt.live.stop()
+
+
+def test_a_strategy_exit_of_a_position_below_the_smallest_order_writes_it_off_instead_of_being_refused_every_bar(tmp_path):
+    """After the venue minimum was adopted (P1-4), positions opened earlier below it could no longer be closed: the
+    strategy's own exit built its order directly and was refused at every bar ("less than the smallest order")."""
+    from app.domain.models import Order
+
+    fake = FakeAlpaca()
+    fake.assets = [a for a in fake.assets if a["symbol"] != "BTC/USD"] + [
+        {"symbol": "BTC/USD", "tradable": True, "shortable": False, "fractionable": True, "class": "crypto", "min_order_size": "0.0001"}]
+    _, rt, iid, key = crypto_at_alpaca(tmp_path, 0.00005, 0.00005, price=68_000.0, fake=fake)   # worth about 3.1 EUR
+    exit_ = Order(id=rt.engine._new_id(), client_order_id="dep|bar|close", broker_id="alpaca-paper", instrument_id=iid, side=Side.SELL,
+                  qty=0.00005, reduce_only=True, strategy=key[2], reason="signal", created_at=rt.clock(), updated_at=rt.clock())
+    out = rt.engine._submit(exit_, rt.clock())
+    assert out.status.value == "cancelled" and "written off as dust" in out.reason
+    assert rt.portfolio.qty(key) == 0 and rt.portfolio.trades[-1].exit_reason == "dust" and sell_attempts(fake) == []
+    assert rt.engine.refused_closes() == []
+    rt.live.stop()
+
+
+def test_a_position_below_the_smallest_order_but_worth_more_than_dust_is_kept_and_alerted_never_written_off(tmp_path):
+    """Safety net for a wrongly read venue minimum: a real position must never vanish from the books as "dust"."""
+    fake = FakeAlpaca()
+    fake.assets = [a for a in fake.assets if a["symbol"] != "BTC/USD"] + [
+        {"symbol": "BTC/USD", "tradable": True, "shortable": False, "fractionable": True, "class": "crypto", "min_order_size": "1"}]
+    _, rt, iid, key = crypto_at_alpaca(tmp_path, 0.5, 0.5, price=68_000.0, fake=fake)           # 0.5 BTC, "minimum" 1 BTC
+    protect_softly(rt, key, stop=67_000.0)
+    for minute in range(3):
+        assert rt.engine.check_soft_exits(iid, 66_000.0, rt.clock() + timedelta(minutes=minute)) == []
+    assert rt.portfolio.qty(key) == pytest.approx(0.5), "a real position was written off as dust"
+    with rt.db.session() as s:
+        crit = [n for n in s.query(Notification) if n.severity == "critical" and "below the venue's smallest order" in n.title]
+    assert len(crit) == 1
+    rt.portfolio.slices.pop(key)                                                                   # books flat, broker holds 0.5 BTC
+    assert rt.portfolio.reconcile(), "0.5 BTC at the broker is a discrepancy, whatever minimum the venue reported"
     rt.live.stop()

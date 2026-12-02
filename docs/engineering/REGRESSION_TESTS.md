@@ -2,7 +2,7 @@
 
 ## How to run
 
-The suite has 504 test cases and takes about 15 minutes:
+The suite has 437 test cases and takes about 15 minutes:
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q -p no:warnings
@@ -35,6 +35,8 @@ git stash pop
 | Extra stop slippage applies to stop fills only and is off by default | `test_extra_stop_slippage_worsens_stop_fills_only_and_is_off_by_default` |
 | Live results are compared with the validation (drift) | `test_drift_flags_a_setup_whose_live_r_is_below_what_its_validation_explains_by_chance` |
 | Static checks: no silent exception, no truncating zip, no unused names | `tests/test_static_checks.py` |
+| A position below the smallest order is never refused in a loop, and never written off when it is worth more than dust | `test_a_strategy_exit_of_a_position_below_the_smallest_order_writes_it_off_instead_of_being_refused_every_bar`, `test_a_position_below_the_smallest_order_but_worth_more_than_dust_is_kept_and_alerted_never_written_off` |
+| Alpaca's borrow_status decides short sales | `test_borrow_status_decides_short_sales_at_alpaca_and_the_deprecated_flag_is_only_a_fallback` |
 | Journal equals broker executions | `test_the_fill_journal_keeps_what_the_broker_executed_while_the_books_close_the_remainder` |
 | Books follow actions taken at the broker | `test_a_position_closed_in_alpacas_own_app_is_booked_at_its_price_and_never_sold_again`, `test_a_partial_close_in_alpacas_app_keeps_the_rest_protected_and_an_own_position_is_adopted` |
 | Sizing on the trading account only | `test_positions_are_sized_on_the_capital_of_the_account_that_trades_not_on_all_accounts`, `test_position_size_keeps_the_loss_including_costs_within_the_risk_budget` |

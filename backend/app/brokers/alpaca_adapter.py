@@ -336,7 +336,15 @@ class AlpacaAdapter(BrokerAdapter):
         if inst.asset_class is AssetClass.CRYPTO or not super().can_short(inst):
             return False
         asset = self.assets.get(self._native(inst) or "", {})
-        return bool(asset.get("shortable", False)) and asset.get("easy_to_borrow") is not False
+        return bool(asset.get("shortable", False)) and self._easy_to_borrow(asset)
+
+    @staticmethod
+    def _easy_to_borrow(asset: dict) -> bool:
+        """Alpaca's `borrow_status` ("easy_to_borrow" / "hard_to_borrow") when present; the older `easy_to_borrow`
+        flag is deprecated (alpaca-py 0.45) and read only when `borrow_status` is missing."""
+        if asset.get("borrow_status"):
+            return asset["borrow_status"] == "easy_to_borrow"
+        return asset.get("easy_to_borrow") is not False
 
     def instrument_reasons(self, order: Order) -> list[str]:
         inst, asset, reasons = self.registry.get(order.instrument_id), self._asset(order.instrument_id), []
@@ -345,7 +353,7 @@ class AlpacaAdapter(BrokerAdapter):
         crypto = inst.asset_class is AssetClass.CRYPTO
         if order.side is Side.SELL and not order.reduce_only and (crypto or not asset.get("shortable", False)):
             reasons.append(f"{inst.symbol} cannot be sold short at Alpaca")
-        if order.side is Side.SELL and not order.reduce_only and not crypto and asset.get("shortable", False) and asset.get("easy_to_borrow") is False:
+        if order.side is Side.SELL and not order.reduce_only and not crypto and asset.get("shortable", False) and not self._easy_to_borrow(asset):
             reasons.append(f"{inst.symbol} is not easy to borrow: Alpaca opens short sales only in easy-to-borrow stocks")
         if crypto and order.type is OrderType.STOP:
             reasons.append("Alpaca does not accept plain stop orders for crypto")

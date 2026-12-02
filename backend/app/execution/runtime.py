@@ -373,6 +373,7 @@ class TradingRuntime:
         timeframe of the strategy behind a position, and the currency aliases of the analytics settings."""
         risk = self.user_settings.risk
         self.portfolio.cost_bps = lambda inst: risk.est_spread_bps / 2 + risk.est_slippage_bps
+        self.portfolio.dust_max_value = risk.dust_max_value
         self.portfolio.fx_aliases = dict(self.user_settings.analytics.fx_aliases)
 
         def timeframe_of(key) -> str | None:

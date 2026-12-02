@@ -12,6 +12,35 @@ Severity:
 - **P1**: trading blocked or misleading figures.
 - **P2**: performance or usability.
 
+## BUG-2026-12-02e · P1 · Regressions of my own P1-4 change (venue minimums), found while hunting the user's "many refusals"
+
+- **Context:** after the update the user reported many refused operations but sent no report. The causes below were
+  found by reviewing my own recent changes, not by observing the running system; whether they explain what the user
+  saw is **not verified**.
+- **Defects:**
+  - **Refusal loop.** Once Alpaca's per-pair minimum was adopted (P1-4), positions opened earlier below it could not
+    be closed by the strategy's exit. That exit builds its order directly, not through `_close_slice`, and was refused
+    at every bar ("less than the smallest order").
+  - **Silent loss risk.** Had a minimum been misread (for example in USD instead of coins), real positions below it
+    would have been written off as dust, and the reconciliation would have tolerated them at the broker.
+- **Fix:**
+  - At the choke point, a close of a slice that is itself below the smallest order writes it off as dust, instead of
+    refusing.
+  - A partial take profit below the smallest order is skipped.
+  - Write-off and reconciliation tolerance apply only up to `risk.dust_max_value` (default 5, base currency). Above
+    that, the position is kept, one critical alert is raised, and the reconciliation reports it.
+  - The reconciliation values dust at the time of the instrument's last price, not the wall clock (determinism).
+- **Also fixed (verified in alpaca-py 0.45):** `easy_to_borrow` is deprecated in favour of `borrow_status`.
+  `can_short` and the order check now read `borrow_status` first.
+- **Not verified:** the unit of `min_order_size`. docs.alpaca.markets is not reachable from this environment, and
+  alpaca-py does not document it. The value guard above limits the damage if it is wrong.
+- **Tests:**
+  - `test_a_strategy_exit_of_a_position_below_the_smallest_order_writes_it_off_instead_of_being_refused_every_bar`;
+  - `test_a_position_below_the_smallest_order_but_worth_more_than_dust_is_kept_and_alerted_never_written_off`;
+  - `test_borrow_status_decides_short_sales_at_alpaca_and_the_deprecated_flag_is_only_a_fallback`.
+- **Lesson:** a new threshold (`smallest_order`) was applied in the close paths I knew, not in every producer of
+  closes (RC-1 again). Any rule that can make the books drop a position needs a value bound.
+
 ## BUG-2026-12-02d · P1 · Validations ran with built-in costs, not those of the account that trades
 
 - **Found by:** self-audit while implementing P2-1 (stop slippage in the backtest).

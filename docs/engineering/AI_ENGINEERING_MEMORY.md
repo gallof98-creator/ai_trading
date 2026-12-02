@@ -76,6 +76,11 @@ validation and add it to the retest trigger in `Autopilot._validate`.
 
 Run `ruff check app --select F,B,E722,S110,S112 --ignore B008`, or `tests/test_static_checks.py`, before committing.
 
+## Anything that removes a position from the books needs a value bound (learned 2 December)
+
+Dust write-offs, internal crosses and reconciliation tolerances act without an order. Each one must be bounded by
+value (`risk.dust_max_value`), so that a wrong venue figure produces an alert, never a silent disappearance.
+
 ## Scoping a fix (learned 2 December)
 
 - Before forbidding a behaviour, search the tests for one that documents it as intended (`grep -rn "<concept>" tests`).

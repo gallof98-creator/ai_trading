@@ -46,6 +46,10 @@ class RiskLimits(BaseModel):
     # a refusal that repeats is a defect to look at, not noise. Closes asked for by a person are always sent.
     close_retry_limit: int = Field(3, ge=1, le=100)
     close_retry_backoff_minutes: float = Field(30.0, ge=1, le=1440)
+    # A remainder too small for any order ("dust") leaves the books without an order only while it is worth at most this
+    # much (base currency). Anything larger is a real position: it is kept, and a critical alert says it cannot be closed
+    # (a wrongly read venue minimum must never make a real position disappear from the books).
+    dust_max_value: float = Field(5.0, ge=0, le=1000)
     # block_new_risk: reject risk-increasing orders only (default, never liquidates)
     # cancel_open_orders: additionally cancel working orders
     # flatten_positions: additionally close positions - must be chosen explicitly by an admin

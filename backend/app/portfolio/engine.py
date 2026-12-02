@@ -117,6 +117,7 @@ class PortfolioEngine:
         self.evidence_of: Callable[[Key], str | None] = lambda key: None
         self.fx_aliases: dict[str, str] = {}
         self.discrepancies: list[str] = []
+        self.dust_max_value = 5.0  # base currency; set from the risk settings by the runtime (see residual_below_lot)
 
     # ------------------------------------------------------------------ measurement helpers
     def _close_rate(self, quote_ccy: str, ts: datetime) -> tuple[float | None, str, str | None, float | None]:
@@ -416,11 +417,20 @@ class PortfolioEngine:
         self.discrepancies, self.reconciled = problems, not problems
         return problems
 
-    @staticmethod
-    def residual_below_lot(inst, internal: float, reported: float) -> bool:
-        """Crypto coins left at the broker after the books closed the position, fewer than one lot: no venue can sell
-        them (the fee was taken in coins), so they are not a discrepancy."""
-        return (inst.asset_class is AssetClass.CRYPTO and abs(internal) < 1e-12 and 0 < abs(reported) < inst.smallest_order - 1e-12)
+    def residual_below_lot(self, inst, internal: float, reported: float) -> bool:
+        """Crypto coins left at the broker after the books closed the position, fewer than the smallest order: no venue
+        can sell them (the fee was taken in coins), so they are not a discrepancy, provided they are worth at most
+        `dust_max_value`. A larger holding stays a discrepancy, whatever minimum the venue reported."""
+        if not (inst.asset_class is AssetClass.CRYPTO and abs(internal) < 1e-12 and 0 < abs(reported) < inst.smallest_order - 1e-12):
+            return False
+        price = self.prices.get(inst.id)
+        if not price:
+            return False
+        known = self._history.get(inst.id)
+        if not known:
+            return False  # no time-stamped price to value it at: not tolerated
+        factor = self._close_rate(inst.quote_currency, known[-1][0])[3]
+        return factor is not None and abs(reported) * price * inst.contract_multiplier * factor <= self.dust_max_value
 
     FEE_IN_KIND_MAX = 0.01  # crypto venues charge at most a fraction of a percent; anything larger is a real discrepancy
 
