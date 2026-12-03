@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ..database.models import AuditEntry, FillRow, Notification, OrderRow, RiskEvent, SignalRow, StrategyDeployment, User
+from ..database.models import AppSetting, AuditEntry, FillRow, Notification, OrderRow, RiskEvent, SignalRow, StrategyDeployment, User
 from ..execution.runtime import RuntimeError_, TradingRuntime
 from ..instruments.registry import default_instruments
 from ..market_data.fx import ECB_DAILY_URL, parse_ecb_reference_rates
@@ -316,6 +316,20 @@ def disconnect(broker_id: str, user: User = Depends(admin), rt: TradingRuntime =
 @router.post("/feed/tick")
 def tick(_: User = Depends(trader), rt: TradingRuntime = Depends(get_runtime)) -> dict:
     return rt.tick()
+
+
+# ---------------------------------------------------------------- system
+@router.get("/system/instances")
+def instances(minutes: int = 15, _: User = Depends(viewer), rt: TradingRuntime = Depends(get_runtime), session: Session = Depends(get_session)) -> dict:
+    """Copies of the platform that wrote to this database recently (host = container, process). More than one means two
+    installations share the database: their books overwrite each other."""
+    from datetime import timedelta
+
+    since = datetime.now(timezone.utc) - timedelta(minutes=max(1, min(minutes, 1440)))
+    rows = session.scalars(select(AppSetting).where(AppSetting.key.like("instance:%"))).all()
+    recent = [{"instance": r.key.removeprefix("instance:"), "seen": (r.value or {}).get("seen")} for r in rows
+              if (r.value or {}).get("seen") and datetime.fromisoformat(r.value["seen"]) >= since]
+    return {"this": rt.instance_key().removeprefix("instance:"), "recent": sorted(recent, key=lambda x: x["seen"], reverse=True), "minutes": minutes}
 
 
 # ---------------------------------------------------------------- risk

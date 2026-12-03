@@ -59,6 +59,12 @@ def main() -> None:
     if health and health.get("status") != "ok":
         problems.append(f"health: {health}")
 
+    inst = get("/api/system/instances") or {}
+    if len(inst.get("recent") or []) > 1:
+        problems.append(f"{len(inst['recent'])} copies of the platform wrote to this database in the last {inst.get('minutes')} min: "
+                        + ", ".join(f"{i['instance']} ({i['seen'][:16]})" for i in inst["recent"])
+                        + ": stop every installation but one (docker ps -a)")
+
     settings = get("/api/settings") or {}
     risk_cfg = settings.get("risk", {})
     ap_cfg = settings.get("autopilot", {})

@@ -83,6 +83,12 @@ backtest requires the books and the simulated venue to match exactly, and a rule
 validation. Reproduce validation problems on real bars with the validation's own spec (see the
 `repro_real.py`-style script described in BUG-2026-12-02f) before guessing.
 
+## When the code cannot produce what the report shows (learned 3 December)
+
+Two days were spent looking for a code path that sends unrounded DOGE closes. When the running version provably cannot
+produce an observed event, consider another producer before more code archaeology: a second installation, an old
+container, or another process on the same account or database. The health report now looks for both.
+
 ## Test counts (learned 2 December)
 
 Count tests with `pytest --collect-only -q` and sum the per-file counts. Never count progress dots: log lines interleave

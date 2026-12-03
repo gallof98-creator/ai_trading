@@ -34,7 +34,8 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
                "qty": 1.0, "entry_price": 1.0, "exit_price": 2.0, "pnl_base": 30_000.0, "r_multiple": 40.0},
               {"exit_ts": iso(30), "entry_ts": iso(3000), "instrument_id": "STOCK:SNDK", "broker_id": "alpaca-paper", "strategy": "ema_crossover",
                "exit_reason": "closed_at_broker", "qty": 49.0, "entry_price": 89.18, "exit_price": 775.63, "pnl_base": 30_860.32, "r_multiple": 132.4}]
-    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent, "/api/trades": trades, "/api/analytics/drift": {"rows": [
+    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent, "/api/trades": trades, "/api/system/instances": {"minutes": 15, "recent": [
+                                         {"instance": "abc:1", "seen": iso(1)}, {"instance": "old:7", "seen": iso(2)}]}, "/api/analytics/drift": {"rows": [
                                          {"strategy": "s", "instrument_id": "I", "timeframe": "1h", "status": "below", "live_trades": 12,
                                           "live_mean_r": -0.8, "validation_mean_r": 0.3, "threshold_r": -0.18}]},
                                      "/api/analytics/trades?by=exit_reason": {"total": {"trades": 1}, "rows": [
@@ -48,3 +49,4 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
     assert "setup below its validation: s I 1h: 12 live trades average -0.80 R, validation 0.30 R (threshold -0.18)" in problems
     assert "1 trade(s) with an implausible price move" in problems and "30,860.32" in problems and "SNDK alpaca-paper closed_at_broker" in problems
     assert "[stop_loss None reduce_only=None None]" in details    # which exit, order type, reduce-only flag, strategy
+    assert "2 copies of the platform wrote to this database" in problems and "old:7" in problems

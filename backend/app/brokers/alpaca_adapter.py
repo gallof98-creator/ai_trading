@@ -493,6 +493,17 @@ class AlpacaAdapter(BrokerAdapter):
             return float(raw["filled_avg_price"])
         return None
 
+    def foreign_platform_orders(self, known_client_ids: set[str], since: datetime) -> list[dict]:
+        """Recent orders on this account whose client id has THIS platform's format but that this instance never sent:
+        the mark of a second copy of the platform trading the same account (e.g. an older installation still running)."""
+        from ..execution.engine import looks_like_platform_order
+
+        rows = self._trading("GET", "/v2/orders", params={"status": "all", "limit": 200, "direction": "desc",
+                                                          "after": pd.Timestamp(since).strftime("%Y-%m-%dT%H:%M:%SZ")}) or []
+        return [{"client_order_id": r.get("client_order_id"), "symbol": r.get("symbol"), "side": r.get("side"), "qty": r.get("qty"),
+                 "status": r.get("status"), "submitted_at": r.get("submitted_at")}
+                for r in rows if looks_like_platform_order(r.get("client_order_id") or "") and r.get("client_order_id") not in known_client_ids]
+
     def get_open_orders(self) -> list[Order]:
         reverse = {self.registry.to_broker(self.broker_id, i.id): i.id for i in self.registry.all() if self.registry.is_mapped(self.broker_id, i.id)}
         out = []

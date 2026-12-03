@@ -58,6 +58,35 @@ Severity:
   - `test_a_fill_far_from_the_market_price_raises_a_critical_alert`;
   - the extended `test_diagnose`.
 
+## HYPOTHESIS 2026-12-03 · P0 · A second, older copy of the platform trading the same Alpaca account
+
+This is a hypothesis to confirm on the user's machine, not a verified cause.
+
+- **Evidence (health report of 3 December):**
+  - DOGE close refusals with an unrounded quantity are still being created (95 different orders, first 26/11, last
+    05:21 on 3/12; `[signal market reduce_only=True bollinger_reversion]`). The running version rounds every close at
+    the choke point, and reproducing the scenario on it produces only rounded quantities.
+  - "Position opened outside the platform: DOGE" ×4.
+  - CLS "closed outside the platform" 37 times.
+  - 39 closes "made at the broker", far more than the user's manual exits.
+  - An SNDK close "at the broker" at 08:19 UTC (03:19 New York).
+  - "Unknown broker account alpaca-paper" and "Order status unavailable" ×10.
+- **Consequence if true:**
+  - Each copy books the other's orders as changes "outside the platform", at prices that may not match.
+  - If they share a database, they overwrite each other's orders (same id sequence) and saved state.
+  - Positions, P&L and every statistic are unreliable.
+- **Detection added:**
+  - When a position changes outside this copy, Alpaca's recent orders are checked for client ids in this platform's
+    format that this copy never sent. If found, one critical alert is raised: "Another copy of the platform is
+    trading ...".
+  - Each copy writes a heartbeat (`instance:<host>:<pid>`). `/api/system/instances` and the health report flag more
+    than one copy on a database.
+- **Tests:**
+  - `test_orders_in_the_platforms_format_that_this_copy_never_sent_reveal_a_second_copy_trading_the_account`;
+  - `test_each_copy_of_the_platform_leaves_a_heartbeat_so_two_copies_on_one_database_are_seen`;
+  - the extended `test_diagnose`.
+- **The open question below (DOGE refusals) is very likely explained by this.**
+
 ## Open question 2026-12-02 · DOGE "not a multiple of lot size" refusals until 14:30
 
 - The user's 12:40 version already rounded every close at the choke point (verified with `git show`).

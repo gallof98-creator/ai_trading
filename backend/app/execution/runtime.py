@@ -399,9 +399,19 @@ class TradingRuntime:
             if inst.asset_class in (AssetClass.STOCK, AssetClass.ETF) and market_of(inst) == "US" and inst.lot_size in (1.0, self.FRACTION) and inst.lot_size != lot:
                 self.registry.register(inst.model_copy(update={"lot_size": lot, "min_qty": lot}))
 
+    def instance_key(self) -> str:
+        """This running copy of the platform: host (the container) and process."""
+        import os
+        import socket
+
+        return f"instance:{socket.gethostname()[:40]}:{os.getpid()}"
+
     def persist(self) -> None:
         def write(session: Session) -> None:
-            values = {"runtime:portfolio": self.portfolio.to_state(), "runtime:risk": self.risk.to_state(), "runtime:engine": self.engine.to_state(),
+            # Heartbeat of this copy of the platform. Two copies writing to one database (or trading one account) corrupt
+            # each other's books; the health report lists every copy seen recently (see /api/system/instances).
+            heartbeat = {self.instance_key(): {"seen": datetime.now(timezone.utc).isoformat()}}
+            values = {**heartbeat, "runtime:portfolio": self.portfolio.to_state(), "runtime:risk": self.risk.to_state(), "runtime:engine": self.engine.to_state(),
                       "runtime:meta": {"kinds": self.kinds, "replays": self.replays, "driven": self.driven, "evidence": self.evidence}}
             for adapter in self.brokers.all():
                 if isinstance(adapter, SimulatedBroker):

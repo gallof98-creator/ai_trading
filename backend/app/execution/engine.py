@@ -8,10 +8,11 @@ callers pass event timestamps, which keeps backtests reproducible.
 """
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
@@ -104,6 +105,14 @@ class Journal:
         self.alerts.append({"ts": ts, "category": category, "severity": severity, "title": title, "body": body})
 
 
+_PLATFORM_ID = re.compile(r"^(o\d{4,}:|dep\d+\||chart:o\d+|rebal:)")
+
+
+def looks_like_platform_order(client_order_id: str) -> bool:
+    """Client ids this platform gives its orders (see the Order constructors): another copy of the platform uses the same."""
+    return bool(_PLATFORM_ID.match(client_order_id))
+
+
 EXTERNAL_STRATEGY = "manual:broker"  # positions the user opened directly at a broker
 EXTERNAL_CONFIRM_SECONDS = 20.0
 
@@ -143,7 +152,9 @@ class TradingEngine:
         self._entry_protection: dict[str, tuple[Key, tuple]] = {}
         # Automatic closes refused by the broker, per slice: [refusals in a row, last attempt, last reason] (see _close_slice)
         self._close_refusals: dict[Key, list] = {}
-        self._dust_refused: set[Key] = set()  # slices below the smallest order but worth too much to write off (alerted once)
+        self._dust_refused: set[Key] = set()
+        self._other_instance_alerted: set[str] = set()
+        self.started_at = wall_clock() if wall_clock else datetime.now(timezone.utc)  # orders before this are not this instance's to judge  # slices below the smallest order but worth too much to write off (alerted once)
         self.protections: dict[Key, Protection] = {}
         self.approvals: dict[str, PendingApproval] = {}
         self._n = 0
@@ -1071,7 +1082,27 @@ class TradingEngine:
                     notes += self._adopt_external_position(adapter, iid, b - a, reported.get(iid, []), ts)
         return notes
 
+    def _check_other_instances(self, adapter, ts: datetime) -> None:
+        """A position changed outside this instance: look for orders in this platform's own format that it never sent. Their
+        presence means ANOTHER copy of the platform trades the same account; every "outside" change, the books and the
+        results are then unreliable. Raised once per account and session."""
+        finder = getattr(adapter, "foreign_platform_orders", None)
+        if finder is None or adapter.broker_id in self._other_instance_alerted:
+            return
+        try:
+            foreign = finder(set(self._client_ids), self.started_at)
+        except BrokerError as exc:
+            log.warning("other_instance_check_failed", broker_id=adapter.broker_id, error=str(exc))
+            return
+        if foreign:
+            self._other_instance_alerted.add(adapter.broker_id)
+            sample = "; ".join(f"{f['side']} {f['qty']} {f['symbol']} ({f['client_order_id']}, {f['status']}, {str(f['submitted_at'])[:16]})" for f in foreign[:5])
+            self.journal.alert(ts, "reconciliation", "critical", f"Another copy of the platform is trading {adapter.broker_id}",
+                               f"{len(foreign)} order(s) in this platform's format that this instance never sent, since {self.started_at:%Y-%m-%d %H:%M}: "
+                               f"{sample}. Stop every other installation (docker ps -a on each machine) before trusting positions or results.")
+
     def _book_external_close(self, adapter, iid: str, qty: float, direction: int, positions: list, ts: datetime) -> list[str]:
+        self._check_other_instances(adapter, ts)
         price, source = None, "estimated from the last known price"
         finder = getattr(adapter, "closed_outside", None)
         opened = [s.entry_ts for k, s in self.portfolio.slices.items() if k[0] == adapter.broker_id and k[1] == iid and s.qty * direction > 0]
@@ -1121,6 +1152,7 @@ class TradingEngine:
         return notes
 
     def _adopt_external_position(self, adapter, iid: str, qty: float, positions: list, ts: datetime) -> list[str]:
+        self._check_other_instances(adapter, ts)
         price = next((p.avg_price for p in positions if p.avg_price), None) or self.portfolio.prices.get(iid)
         if not price:
             return []

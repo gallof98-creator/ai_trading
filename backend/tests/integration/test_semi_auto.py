@@ -227,6 +227,8 @@ class FakeAlpaca:
             self.orders[oid] = {"id": oid, "status": "accepted", "filled_qty": "0", "filled_avg_price": None, **body}
             return httpx.Response(200, json=self.orders[oid])
         if path == "/v2/orders" and request.method == "GET":
+            if request.url.params.get("status") == "all":
+                return httpx.Response(200, json=list(reversed([*self.orders.values(), *self.outside])))
             if request.url.params.get("status") == "closed":
                 done = [o for o in [*self.orders.values(), *self.outside] if o["status"] in ("filled", "canceled")]
                 return httpx.Response(200, json=list(reversed(done)))
@@ -1357,4 +1359,50 @@ def test_a_fill_far_from_the_market_price_raises_a_critical_alert(tmp_path):
     assert rt.portfolio.trades[-1].exit_price == 7_800.0                   # booked as the broker reported it...
     with rt.db.session() as s:                                             # ...but never silently
         assert [n for n in s.query(Notification) if n.severity == "critical" and "far from its market price" in n.title]
+    rt.live.stop()
+
+
+
+def test_orders_in_the_platforms_format_that_this_copy_never_sent_reveal_a_second_copy_trading_the_account(tmp_path):
+    """The 3 December report: refusals of closes with quantities this version can no longer produce, positions "opened
+    outside the platform", closes "made at the broker" at 03:19 New York time. All fit a second, older copy of the
+    platform trading the same Alpaca account. It is now detected and raised as a critical alert, once."""
+    from app.portfolio.engine import Slice
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    key = ("alpaca-paper", "STOCK:AAPL", "ema_crossover")
+    rt.portfolio.slices[key] = Slice(10.0, 200.0, rt.clock(), 0.0)
+    rt.portfolio.mark("STOCK:AAPL", 205.0, rt.clock())
+    # A sale by a person in Alpaca's app has Alpaca's own kind of id: not a second platform.
+    close_in_alpacas_app(fake, "AAPL", 4, 205.0)
+    fake.positions = [{"symbol": "AAPL", "qty": "6", "side": "long", "avg_entry_price": "200", "current_price": "205"}]
+    rt.engine.sync_with_broker(rt.clock(), confirmed=True, fresh=True)
+    with rt.db.session() as s:
+        assert not [n for n in s.query(Notification) if "Another copy of the platform" in n.title]
+    # An order with this platform's id format that this copy never sent: another copy is trading.
+    fake.outside.append({"id": "x1", "client_order_id": "o0000042:stop_loss", "symbol": "AAPL", "side": "sell", "qty": "6", "status": "filled",
+                         "filled_qty": "6", "filled_avg_price": "204", "submitted_at": datetime.now(timezone.utc).isoformat(),
+                         "filled_at": datetime.now(timezone.utc).isoformat()})
+    fake.positions = []
+    rt.engine.sync_with_broker(rt.clock(), confirmed=True, fresh=True)
+    rt.engine.sync_with_broker(rt.clock(), confirmed=True, fresh=True)
+    with rt.db.session() as s:
+        alerts = [n for n in s.query(Notification) if n.severity == "critical" and "Another copy of the platform is trading alpaca-paper" in n.title]
+    assert len(alerts) == 1 and "o0000042:stop_loss" in alerts[0].body
+    rt.live.stop()
+
+
+def test_each_copy_of_the_platform_leaves_a_heartbeat_so_two_copies_on_one_database_are_seen(tmp_path):
+    from app.api.routes_trading import instances
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    rt.persist()
+    with rt.db.session() as s:
+        from app.database.models import AppSetting
+        s.add(AppSetting(key="instance:old-container:7", value={"seen": datetime.now(timezone.utc).isoformat()}))
+    with rt.db.session() as s:
+        out = instances(15, None, rt, s)
+    assert out["this"] in [i["instance"] for i in out["recent"]] and "old-container:7" in [i["instance"] for i in out["recent"]]
     rt.live.stop()
