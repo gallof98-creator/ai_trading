@@ -13,7 +13,7 @@ from collections import Counter
 from datetime import datetime, timezone
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..core.config import get_settings
 from ..database.base import Database
@@ -247,5 +247,41 @@ def main() -> None:
         print(f"  - {n}")
 
 
+def instrument_detail(instrument_id: str, limit: int = 40) -> None:
+    """Everything the books hold about one instrument, read-only from the database: the newest orders with every field
+    that tells where an order came from (no key or credential is stored there), and the saved positions."""
+    from ..database.models import AppSetting, OrderRow
+
+    db = Database(get_settings().database_url)
+    with db.session() as s:
+        rows = s.scalars(select(OrderRow).where(OrderRow.instrument_id == instrument_id).order_by(OrderRow.updated_at.desc()).limit(limit)).all()
+        state = s.get(AppSetting, "runtime:portfolio")
+        max_id = s.scalar(select(func.max(OrderRow.id)).where(OrderRow.id.like("o%")))
+        engine = s.get(AppSetting, "runtime:engine")
+    print("=" * 80)
+    print(f"{instrument_id}: newest {len(rows)} orders (newest first)")
+    print("=" * 80)
+    for r in rows:
+        p = r.payload or {}
+        print(f"{r.id} client={p.get('client_order_id')} created={str(p.get('created_at'))[:19]} updated={str(p.get('updated_at'))[:19]} "
+              f"{p.get('side')} qty={p.get('qty')} type={p.get('type')} reduce_only={p.get('reduce_only')} status={p.get('status')} "
+              f"strategy={p.get('strategy')} broker_order={p.get('broker_order_id')} filled={p.get('filled_qty')} "
+              f"db_created={str(r.created_at)[:19]} db_updated={str(r.updated_at)[:19]}")
+        print(f"    reason: {p.get('reason')}")
+    slices = [x for x in ((state.value or {}).get("slices", []) if state else []) if x[1] == instrument_id]
+    print("\nPositions in the books (broker, instrument, strategy, qty, avg price, opened):")
+    for x in slices:
+        print(f"  {x[0]} {x[2]} qty={x[3]} avg={x[4]} opened={x[5]}")
+    if engine:
+        print(f"Engine order counter (next id): {(engine.value or {}).get('n')}; highest order id in the database: {max_id}")
+    prots = [p for p in ((engine.value or {}).get("protections", []) if engine else []) if p[0][1] == instrument_id]
+    print("Protections (key, direction, stop distance, take profit distance, trailing, stop price, stop order, target order, soft):")
+    for p in prots:
+        print(f"  {p[:9]}")
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 2 and sys.argv[1] == "--instrument":
+        instrument_detail(sys.argv[2])
+    else:
+        main()

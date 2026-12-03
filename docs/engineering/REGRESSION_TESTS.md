@@ -2,7 +2,7 @@
 
 ## How to run
 
-The suite has 512 test cases and takes about 15 minutes:
+The suite has 513 test cases and takes about 15 minutes:
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q -p no:warnings

@@ -50,3 +50,27 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
     assert "1 trade(s) with an implausible price move" in problems and "30,860.32" in problems and "SNDK alpaca-paper closed_at_broker" in problems
     assert "[stop_loss None reduce_only=None None]" in details    # which exit, order type, reduce-only flag, strategy
     assert "2 copies of the platform wrote to this database" in problems and "old:7" in problems
+
+
+def test_the_instrument_detail_prints_every_order_field_that_says_where_an_order_came_from(tmp_path, monkeypatch, capsys):
+    from app.database.base import Database
+    from app.database.models import AppSetting, OrderRow
+
+    url = f"sqlite:///{tmp_path}/d.db"
+    db = Database(url)
+    db.create_all()
+    t = datetime(2026, 11, 26, 19, 6, tzinfo=timezone.utc)
+    with db.session() as s:
+        s.add(OrderRow(id="o0000777", idempotency_key="dep9|x|close", broker_account_id="alpaca-paper", is_simulated=False, instrument_id="CRYPTO:DOGE/USD",
+                       side="sell", qty=98718.6890721485, status="rejected", payload={"client_order_id": "dep9|x|close", "created_at": t.isoformat(),
+                       "updated_at": t.isoformat(), "side": "sell", "qty": 98718.6890721485, "type": "market", "reduce_only": True, "status": "rejected",
+                       "strategy": "bollinger_reversion", "reason": "signal | rejected: quantity 98718.6890721485 is not a multiple of lot size 1e-05"},
+                       created_at=t, updated_at=t))
+        s.add(AppSetting(key="runtime:portfolio", value={"slices": [["alpaca-paper", "CRYPTO:DOGE/USD", "bollinger_reversion", 98718.6890721485, 0.18, t.isoformat()]]}))
+        s.add(AppSetting(key="runtime:engine", value={"n": 700, "protections": []}))
+    monkeypatch.setattr(diagnose, "get_settings", lambda: type("S", (), {"database_url": url})())
+    diagnose.instrument_detail("CRYPTO:DOGE/USD")
+    out = capsys.readouterr().out
+    assert "o0000777 client=dep9|x|close created=2026-11-26T19:06:00" in out and "reduce_only=True status=rejected strategy=bollinger_reversion" in out
+    assert "bollinger_reversion qty=98718.6890721485" in out
+    assert "Engine order counter (next id): 700; highest order id in the database: o0000777" in out

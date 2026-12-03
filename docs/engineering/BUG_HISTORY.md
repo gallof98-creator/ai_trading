@@ -60,7 +60,18 @@ Severity:
 
 ## HYPOTHESIS 2026-12-03 · P0 · A second, older copy of the platform trading the same Alpaca account
 
-This is a hypothesis to confirm on the user's machine, not a verified cause.
+**REFUTED on the user's Mac (3 December):**
+- `docker ps -a` shows one compose project only.
+- The api container runs one uvicorn process (no `--workers`).
+- The Celery worker creates no trading runtime (only `app.core.tasks` ping and the datahub tasks).
+- No other installation folder exists.
+
+Only another computer or program using the same Alpaca paper keys remains possible; the detector below would show it.
+The DOGE refusals are therefore produced by the running version itself, by a path not yet identified.
+`python -m app.scripts.diagnose --instrument CRYPTO:DOGE/USD` prints every order field (client id, created and
+updated times as stored in the order and in the database, type, reduce-only flag, strategy) and the saved positions,
+to identify it. Lesson: present a hypothesis as a hypothesis, and ask for the cheap check (`docker ps`) BEFORE building
+on it.
 
 - **Evidence (health report of 3 December):**
   - DOGE close refusals with an unrounded quantity are still being created (95 different orders, first 26/11, last
