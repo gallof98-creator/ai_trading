@@ -183,3 +183,22 @@ def test_risk_engine_does_not_depend_on_ai_or_strategy_code():
             "print(bad); sys.exit(1 if bad else 0)")
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_dust_left_at_a_broker_does_not_take_a_slot_of_the_maximum_concurrent_positions():
+    """The 3 December report: entries refused for "maximum of 30 concurrent positions" with 33 positions, some of them
+    crypto dust worth fractions of a cent (coins below the smallest order, left by fees taken in coins)."""
+    from app.risk.models import Exposure
+
+    limits = RiskLimits(max_concurrent_positions=2, max_exposure_per_asset=10, max_exposure_per_strategy=10, max_exposure_per_broker=10,
+                        max_gross_leverage=10, max_correlated_exposure=10)
+    engine = RiskEngine(lambda: limits)
+    state = PortfolioState(ts=datetime(2026, 12, 3, tzinfo=timezone.utc), equity=10_000, day_start_equity=10_000, peak_equity=10_000,
+                           exposures=[Exposure("b", "CRYPTO:DOGE/USD", "manual:broker", "crypto", "USD", 0.000003, 0.000003),
+                                      Exposure("b", "CRYPTO:LTC/USD", "manual:broker", "crypto", "USD", 0.4, 0.4),
+                                      Exposure("b", "STOCK:X", "s", "stock", "USD", 1_000.0, 1_000.0)])
+    order = Order(broker_id="b", instrument_id="STOCK:AAPL", side=Side.BUY, qty=1, strategy="s")
+    decision = engine.evaluate(OrderIntent(order, STOCK, 100.0, 1.0, 5.0), state)
+    assert not any("concurrent positions" in r for r in decision.reasons), decision.reasons
+    state.exposures.append(Exposure("b", "STOCK:Y", "s", "stock", "USD", 1_000.0, 1_000.0))
+    assert any("concurrent positions" in r for r in engine.evaluate(OrderIntent(order, STOCK, 100.0, 1.0, 5.0), state).reasons)

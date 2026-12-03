@@ -196,6 +196,10 @@ class Autopilot:
         """Called every minute by the application. Runs a cycle when one is due; also keeps proposals and broker orders current."""
         rt = self.rt
         try:
+            rt.ensure_brokers()  # an account the books need but not connected (restart, outage): connected again
+        except Exception as exc:
+            self._note("housekeeping", f"broker reconnection: {type(exc).__name__}: {exc}", "warning")
+        try:
             rt.proposals()  # lapses proposals nobody decided on
             with rt.lock:
                 if any(o.is_open and not o.is_simulated_venue for o in rt.engine.orders.values()):

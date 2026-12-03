@@ -2,7 +2,7 @@
 
 ## How to run
 
-The suite has 516 test cases and takes about 15 minutes:
+The suite has 520 test cases and takes about 15 minutes:
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q -p no:warnings
@@ -40,6 +40,9 @@ git stash pop
 | Dust leaves the books and the simulated venue together (backtests reconcile) | `test_dust_below_the_smallest_order_leaves_the_books_and_the_simulated_venue_together` |
 | A close made at the broker never takes an unrelated or implausible price | `test_a_close_made_at_the_broker_never_takes_the_price_of_an_older_unrelated_order`, `test_a_fill_far_from_the_market_price_raises_a_critical_alert` |
 | A second copy of the platform on the same account or database is detected | `test_orders_in_the_platforms_format_that_this_copy_never_sent_reveal_a_second_copy_trading_the_account`, `test_each_copy_of_the_platform_leaves_a_heartbeat_so_two_copies_on_one_database_are_seen` |
+| External paper accounts reconnect by themselves after a restart; live accounts never do | `test_after_a_restart_a_paper_account_with_positions_is_connected_again_by_itself`, `test_a_live_account_is_never_reconnected_by_itself` |
+| One broker symbol, one instrument | `test_one_alpaca_symbol_belongs_to_one_instrument_and_a_listing_is_never_added_twice` |
+| Dust does not count as a position for the limits | `test_dust_left_at_a_broker_does_not_take_a_slot_of_the_maximum_concurrent_positions` |
 | Journal equals broker executions | `test_the_fill_journal_keeps_what_the_broker_executed_while_the_books_close_the_remainder` |
 | Books follow actions taken at the broker | `test_a_position_closed_in_alpacas_own_app_is_booked_at_its_price_and_never_sold_again`, `test_a_partial_close_in_alpacas_app_keeps_the_rest_protected_and_an_own_position_is_adopted` |
 | Sizing on the trading account only | `test_positions_are_sized_on_the_capital_of_the_account_that_trades_not_on_all_accounts`, `test_position_size_keeps_the_loss_including_costs_within_the_risk_budget` |

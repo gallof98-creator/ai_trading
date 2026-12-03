@@ -173,12 +173,21 @@ def main() -> None:
         why = Counter((o.get("reason") or "").split(" | ")[-1][:110] for o in mine).most_common(1)[0][0]
         first = min(mine, key=lambda o: o.get("created_at") or "")
         kind = Counter(f"{(o.get('reason') or '').split(' | ')[0]} {o.get('type')} reduce_only={o.get('reduce_only')} {o.get('strategy')}" for o in mine).most_common(1)[0][0]
+        # A risk limit doing its job (maximum positions, exposure) is information, not a defect.
+        by_rule = any(w in _why for w in ("maximum of", "exposure", "kill switch", "circuit breaker", "drawdown", "daily loss"))
         text = (f"{side} {iid} rejected {n} times, first {first.get('created_at', '')[:16]}, last {last.get('updated_at', '')[:16]} "
                 f"({'%.0f h ago' % (age / 60) if age is not None else 'time unknown'}) [{kind}]: {why}")
-        (problems if age is not None and age < 24 * 60 else notes).append(text if age is None or age < 24 * 60 else f"(old, not repeating now) {text}")
+        recent = age is not None and age < 24 * 60
+        label = "" if recent else "(old, not repeating now) "
+        if by_rule:
+            label = "(a risk limit at work) " + label
+        (problems if recent and not by_rule else notes).append(f"{label}{text}")
     if orders and by_status.get("rejected", 0) > 0.5 * len(orders):
         problems.append(f"{by_status['rejected']} of the last {len(orders)} orders were rejected (reasons below)")
-    old_open = [o for o in orders if o.get("status") in ("submitted", "partially_filled") and (_age_minutes(o.get("updated_at")) or 0) > 24 * 60]
+    # A resting stop or target is meant to wait as long as its position lasts: only other orders are "stuck".
+    resting = ("stop_loss", "trailing_stop", "take_profit", "take_profit_or_stop")
+    old_open = [o for o in orders if o.get("status") in ("submitted", "partially_filled") and (_age_minutes(o.get("updated_at")) or 0) > 24 * 60
+                and (o.get("reason") or "").split(" | ")[0] not in resting]
     if old_open:
         problems.append(f"{len(old_open)} orders working for more than a day: " + ", ".join(f"{o['instrument_id']} {o['side']} {o.get('reason', '')[:40]}" for o in old_open[:5]))
 

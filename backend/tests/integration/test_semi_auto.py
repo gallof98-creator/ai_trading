@@ -1468,3 +1468,78 @@ def test_dust_left_by_successive_closes_is_never_adopted_as_a_position_opened_ou
     assert rt.portfolio.reconcile() == []
     assert rt.portfolio.qty(dust) == pytest.approx(5.66e-05)
     rt.live.stop()
+
+
+def test_after_a_restart_a_paper_account_with_positions_is_connected_again_by_itself(tmp_path, monkeypatch):
+    """3 December 13:04-14:15: NVDA stops refused with "Unknown broker account alpaca-paper". External accounts were
+    connected only when a person pressed Connect: after every restart (every update) the Alpaca positions had no route
+    for their stops. A paper account the books need is now connected again at start, and retried every minute while it
+    fails (one critical alert per outage). A live account is never reconnected by itself."""
+    from app.portfolio.engine import Slice
+
+    monkeypatch.setenv("QAT_BROKER_AUTOCONNECT", "true")
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    rt.portfolio.slices[("alpaca-paper", "STOCK:AAPL", "ema_crossover")] = Slice(10.0, 200.0, T0, 0.0)
+    rt.persist()
+    rt.live.stop()
+    # Restart: a new runtime on the same database. Alpaca does not answer at first.
+    fake.fail = 503
+    rt2 = TradingRuntime(rt.db, Settings(_env_file=None, credential_key=rt.settings.credential_key), clock=rt.clock)
+    rt2.broker_http_clients["alpaca-paper"] = fake.client()
+    rt2.start()
+    assert "alpaca-paper" not in {a.broker_id for a in rt2.brokers.all()}
+    with rt2.db.session() as s:
+        assert len([n for n in s.query(Notification) if n.severity == "critical" and "Broker alpaca-paper is not connected" in n.title]) == 1
+    rt.now[0] += timedelta(minutes=2)
+    rt2.autopilot.tick()                                   # the next minute: Alpaca answers again
+    assert "alpaca-paper" in {a.broker_id for a in rt2.brokers.all()}
+    with rt2.db.session() as s:
+        assert [n for n in s.query(Notification) if "Broker alpaca-paper connected again" in n.title]
+    rt2.live.stop()
+
+
+def test_a_live_account_is_never_reconnected_by_itself(tmp_path, monkeypatch):
+    monkeypatch.setenv("QAT_BROKER_AUTOCONNECT", "true")
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    with rt.db.session() as s:
+        s.add(BrokerAccount(id="alpaca-live", adapter="alpaca", label="Alpaca live", is_live=True, currency="USD", config={}))
+    from app.portfolio.engine import Slice
+    rt.portfolio.slices[("alpaca-live", "STOCK:AAPL", "ema_crossover")] = Slice(1.0, 200.0, T0, 0.0)
+    rt.settings = Settings(_env_file=None, credential_key=rt.settings.credential_key)
+    assert rt.ensure_brokers() == [] and "alpaca-live" not in {a.broker_id for a in rt.brokers.all()}
+    with rt.db.session() as s:
+        assert [n for n in s.query(Notification) if n.severity == "critical" and "Live account alpaca-live is not connected" in n.title]
+    assert not [r for r in fake.requests if "api.alpaca.markets" in r[1] and "paper" not in r[1]]
+    rt.live.stop()
+
+
+def test_one_alpaca_symbol_belongs_to_one_instrument_and_a_listing_is_never_added_twice(tmp_path):
+    """The 3 December report showed STOCK:TQQQ and ETF:TQQQ, both "TQQQ" at Alpaca. Alpaca keeps ONE position per
+    symbol, and the platform matched it to whichever instrument came last: each saw the other's trades as changes made
+    outside the platform."""
+    from app.instruments.registry import make_equity
+    from app.portfolio.engine import Slice
+
+    fake = FakeAlpaca()
+    fake.assets.append({"symbol": "TQQQ", "tradable": True, "shortable": True, "fractionable": True, "class": "us_equity"})
+    rt = alpaca_runtime(tmp_path, fake)
+    alpaca = rt.brokers.get("alpaca-paper")
+    alpaca.assets["TQQQ"] = fake.assets[-1]
+    stock, etf = make_equity("TQQQ", "US", AssetClass.STOCK), make_equity("TQQQ", "US", AssetClass.ETF)
+    for inst in (stock, etf):                                       # the state found on the user's platform
+        rt.registry.register(inst)
+        rt.registry.map_symbol("alpaca-paper", inst.id, "TQQQ")
+    rt.portfolio.slices[("alpaca-paper", stock.id, "donchian_breakout")] = Slice(4.0, 50.0, T0, 0.0)
+    assert rt.one_instrument_per_symbol("alpaca-paper") == [etf.id]   # the one holding the position keeps the symbol
+    assert rt.registry.is_mapped("alpaca-paper", stock.id) and not rt.registry.is_mapped("alpaca-paper", etf.id)
+    alpaca.map_instruments()
+    assert not rt.registry.is_mapped("alpaca-paper", etf.id), "mapped again to a symbol another instrument holds"
+    # Adding the same listing under the other class is "already known", never a second instrument.
+    out = rt.add_instruments(["TQQQ"], "US", "etf", "admin")
+    assert out["created"] == [] and out["existing"] == [etf.id]
+    rt.registry.unregister(etf.id)
+    out = rt.add_instruments(["TQQQ"], "US", "etf", "admin")
+    assert out["created"] == [] and out["existing"] == [stock.id]
+    rt.live.stop()

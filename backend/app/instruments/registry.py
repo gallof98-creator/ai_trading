@@ -35,6 +35,11 @@ class InstrumentRegistry:
         self._to_broker[(broker_id, instrument_id)] = broker_symbol
         self._from_broker[(broker_id, broker_symbol)] = instrument_id
 
+    def unmap(self, broker_id: str, instrument_id: str) -> None:
+        symbol = self._to_broker.pop((broker_id, instrument_id), None)
+        if symbol is not None and self._from_broker.get((broker_id, symbol)) == instrument_id:
+            self._from_broker.pop((broker_id, symbol), None)
+
     def unregister(self, instrument_id: str) -> None:
         self._instruments.pop(instrument_id, None)
         for key in [k for k in self._to_broker if k[1] == instrument_id]:

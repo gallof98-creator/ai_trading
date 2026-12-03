@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     autopilot_tick_seconds: int = Field(60, ge=0)  # how often the autopilot checks whether a cycle is due; 0 switches the loop off
     minute_refresh_offset_seconds: float = 4.0  # official bars are requested this long after each minute closes; negative = off
     live_feed_autostart: bool = True  # reconnect the live subscriptions saved by the user when the API starts
+    # Reconnect, at start and then every minute until it succeeds, every PAPER broker account the books still need (open
+    # positions, or a saved account state). A live (real-money) account is never reconnected by itself: a critical alert
+    # asks a person to connect it. Off in the test-suite, which must never reach a real broker.
+    broker_autoconnect: bool = True
 
     # Data platform (app.datahub): research datasets from free official APIs, in a local Parquet lake queried with DuckDB.
     # It never trades. A source is used only when it is listed here AND has what it needs (key, User-Agent); see docs/data-platform.md.

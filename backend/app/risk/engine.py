@@ -154,7 +154,9 @@ class RiskEngine:
                 if total > limits.crypto_max_total_risk * eq * (1 + 1e-6):
                     reasons.append(f"crypto factor: risk to the stops of all crypto positions {total / eq:.2%} would exceed {limits.crypto_max_total_risk:.2%}")
 
-            open_positions = {(e.broker_id, e.instrument_id) for e in state.exposures if e.signed_notional}
+            # A remainder worth no more than dust (coins below the smallest order, left by fees in kind) is not a position:
+            # it must not take one of the slots (the 3 December report: 33 "positions" for a limit of 30).
+            open_positions = {(e.broker_id, e.instrument_id) for e in state.exposures if abs(e.signed_notional) > limits.dust_max_value}
             if (order.broker_id, inst.id) not in open_positions and len(open_positions) >= limits.max_concurrent_positions:
                 reasons.append(f"maximum of {limits.max_concurrent_positions} concurrent positions reached")
 

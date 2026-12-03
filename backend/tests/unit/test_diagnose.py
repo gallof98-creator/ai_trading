@@ -37,7 +37,12 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
     # The same instrument and side, another reason, recent: must not lend its time to the old reason (3 December).
     doge_now = [{"status": "rejected", "instrument_id": "CRYPTO:DOGE/USD", "side": "sell", "updated_at": iso(20 + k), "created_at": iso(20 + k),
                  "reason": "stop_loss | rejected: the position is no longer held at the broker"} for k in range(5)]
-    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent + doge_now, "/api/trades": trades, "/api/system/instances": {"minutes": 15, "recent": [
+    # A risk limit at work and a resting stop waiting for days (3 December): neither is a defect.
+    limit = [{"status": "rejected", "instrument_id": "ETF:TQQQ", "side": "buy", "updated_at": iso(5 + k), "created_at": iso(5 + k),
+              "reason": "signal | rejected: maximum of 30 concurrent positions reached"} for k in range(6)]
+    resting = [{"status": "submitted", "instrument_id": "CRYPTO:DOGE/USD", "side": "buy", "type": "stop", "updated_at": iso(3 * 24 * 60),
+                "created_at": iso(3 * 24 * 60), "reason": "stop_loss"}]
+    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent + doge_now + limit + resting, "/api/trades": trades, "/api/system/instances": {"minutes": 15, "recent": [
                                          {"instance": "abc:1", "seen": iso(1)}, {"instance": "old:7", "seen": iso(2)}]}, "/api/analytics/drift": {"rows": [
                                          {"strategy": "s", "instrument_id": "I", "timeframe": "1h", "status": "below", "live_trades": 12,
                                           "live_mean_r": -0.8, "validation_mean_r": 0.3, "threshold_r": -0.18}]},
@@ -51,6 +56,8 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
     assert "slippage at stop_loss: 3 trades, average -0.3 R (-25.0 bps), worst -1.4 R" in details
     assert "largest: " in details and "closed_at_broker evidence exploration" in details and "R 40.0" in details
     assert "setup below its validation: s I 1h: 12 live trades average -0.80 R, validation 0.30 R (threshold -0.18)" in problems
+    assert "TQQQ" not in problems and "(a risk limit at work) buy ETF:TQQQ rejected 6 times" in details
+    assert "working for more than a day" not in problems
     assert "1 trade(s) with an implausible price move" in problems and "30,860.32" in problems and "SNDK alpaca-paper closed_at_broker" in problems
     assert "[stop_loss None reduce_only=None None]" in details    # which exit, order type, reduce-only flag, strategy
     assert "2 copies of the platform wrote to this database" in problems and "old:7" in problems

@@ -58,6 +58,51 @@ Severity:
   - `test_a_fill_far_from_the_market_price_raises_a_critical_alert`;
   - the extended `test_diagnose`.
 
+## BUG-2026-12-03c · P0 · External accounts were not reconnected after a restart: stops had no route
+
+- **Symptom:** health report of 3 December 16:33. NVDA stops were refused 5 times between 13:04 and 14:15 with
+  "Unknown broker account alpaca-paper". The same message appeared after earlier restarts.
+- **Root cause:**
+  - `TradingRuntime.start` attaches paper accounts only. An external account was connected solely by
+    `POST /api/brokers/{id}/connect`, that is, by a person pressing Connect.
+  - After every restart, including every update the user was asked to install, positions at Alpaca had no route for
+    their stops, targets or closes until someone noticed.
+  - The broker monitor watches only connected adapters, so nothing alerted.
+- **Fix:** `TradingRuntime.ensure_brokers`, run at start and every minute by the Autopilot housekeeping (which runs even
+  with the Autopilot switched off).
+  - Every external **paper** account the books need (positions, or a saved account state) is connected again, with
+    one attempt per minute while it fails and one critical alert per outage.
+  - A **live** account is never reconnected by itself: a critical alert asks a person to connect it (the user's rule:
+    nothing real-money happens automatically).
+  - The test-suite turns it off (`QAT_BROKER_AUTOCONNECT=false`), so no test can reach a real broker.
+- **Tests:**
+  - `test_after_a_restart_a_paper_account_with_positions_is_connected_again_by_itself`;
+  - `test_a_live_account_is_never_reconnected_by_itself`.
+- **Lesson:** every update I asked the user to install opened an unprotected window. A deployment step is part of the
+  system under test.
+
+## BUG-2026-12-03d · P1 · One Alpaca symbol mapped to two instruments (STOCK:TQQQ and ETF:TQQQ)
+
+- **Root cause:**
+  - Alpaca keeps one position per symbol, and its positions were matched to instruments through a reverse dictionary
+    in which the last instrument wins.
+  - The universe could add the same listing as a stock and as an ETF.
+  - The mapping (RC-1) had no single-owner rule.
+- **Fix:**
+  - `one_instrument_per_symbol`, run on every connection: the instrument holding positions keeps the symbol (else the
+    ETF); if both hold positions, a critical alert is raised.
+  - `AlpacaAdapter.map_instruments` never maps a symbol another instrument holds.
+  - `add_instruments` treats the twin listing as already known.
+- **Test:** `test_one_alpaca_symbol_belongs_to_one_instrument_and_a_listing_is_never_added_twice`.
+
+## BUG-2026-12-03e · P2 · Dust counted as positions toward the concurrent-position limit, and health report false alarms
+
+- The risk engine counted every non-zero exposure, so dust took slots: 33 "positions" for a limit of 30, and entries
+  refused. Exposures worth at most `dust_max_value` no longer count.
+  Test: `test_dust_left_at_a_broker_does_not_take_a_slot_of_the_maximum_concurrent_positions`.
+- The health report listed risk-limit refusals as problems, and a resting stop older than a day as a stuck order.
+  Both are now details (`test_diagnose`).
+
 ## RESOLVED 2026-12-03 · The DOGE "lot size" refusals of 2–3 December never existed: my health report merged two reasons
 
 - **Evidence:** `diagnose --instrument CRYPTO:DOGE/USD` lists no "lot size" refusal among the 40 newest DOGE orders.

@@ -209,9 +209,13 @@ class AlpacaAdapter(BrokerAdapter):
         instruments are added (the Autopilot adds stocks, ETFs and crypto pairs over time): an instrument added after the
         account was connected must be tradable here too. Returns how many were newly linked."""
         added = 0
+        taken = {self.registry.to_broker(self.broker_id, i.id) for i in self.registry.all() if self.registry.is_mapped(self.broker_id, i.id)}
         for inst in self.registry.all():
             symbol = self._native(inst)
+            if symbol and symbol in taken and not self.registry.is_mapped(self.broker_id, inst.id):
+                continue  # one Alpaca symbol, one instrument (e.g. STOCK:TQQQ next to ETF:TQQQ): positions must not be shared
             if symbol and symbol in self.assets and not self.registry.is_mapped(self.broker_id, inst.id):
+                taken.add(symbol)
                 self.registry.map_symbol(self.broker_id, inst.id, symbol)
                 added += 1
             if symbol and symbol in self.assets:

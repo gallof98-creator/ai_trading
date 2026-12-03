@@ -101,6 +101,8 @@ class TradingRuntime:
                  channels: list[Channel] | None = None, data_adapter: BrokerAdapter | None = None) -> None:
         self.db, self.settings, self.clock = db, settings, clock
         self.lock = threading.RLock()
+        self.broker_http_clients: dict[str, object] = {}  # injected HTTP clients (tests), reused on reconnection
+        self._broker_outage: dict[str, dict] = {}
         self.registry = InstrumentRegistry()
         for inst in default_instruments():
             self.registry.register(inst)
@@ -354,6 +356,10 @@ class TradingRuntime:
             self._streamed = set(saved.value.get("streamed", []) if saved else []) & set(live_ids)
             self.started = True
         try:
+            self.ensure_brokers()  # after a restart: positions at external paper accounts get their connection back at once
+        except Exception as exc:  # never blocks the start; retried every minute by the Autopilot's housekeeping
+            log.error("broker_reconnect_at_start_failed", error=str(exc))
+        try:
             self.company.load()
         except Exception as exc:  # stored company data is a convenience: trading starts without it
             log.error("company_data_load_failed", error=str(exc))
@@ -572,6 +578,9 @@ class TradingRuntime:
             except Exception as exc:  # network, credentials, gateway not running
                 raise RuntimeError_(f"Could not connect {account_id}: {exc}") from None
             self.brokers.register(adapter)
+            self.one_instrument_per_symbol(account_id)
+            if http_client is not None:
+                self.broker_http_clients[account_id] = http_client  # reused when the account has to be connected again
             audit.record(session, actor, "broker.connected", broker_account_id=account_id, is_live=row.is_live,
                          trading_enabled=adapter.capabilities.trading_enabled)
             return {"id": account_id, "connected": True, "capabilities": adapter.capabilities.to_dict()}
@@ -593,6 +602,77 @@ class TradingRuntime:
             self.data_adapter = adapter
         except Exception as exc:
             log.error("market_data_exchange_unavailable", exchange=exchange_id, error=str(exc))
+
+    def one_instrument_per_symbol(self, broker_id: str) -> list[str]:
+        """At an external account, one broker symbol must belong to one instrument: two (STOCK:TQQQ and ETF:TQQQ, both
+        "TQQQ" at Alpaca) share the broker's single position, and each sees the other's trades as changes made outside the
+        platform. The instrument holding positions there keeps the symbol (else the ETF, else the first); if both hold
+        positions, a critical alert asks a person to sort them out. Returns the instruments unmapped."""
+        groups: dict[str, list[str]] = {}
+        for inst in self.registry.all():
+            if self.registry.is_mapped(broker_id, inst.id):
+                groups.setdefault(self.registry.to_broker(broker_id, inst.id), []).append(inst.id)
+        dropped: list[str] = []
+        for symbol, ids in groups.items():
+            if len(ids) < 2:
+                continue
+            held = [i for i in ids if any(k[0] == broker_id and k[1] == i for k in self.portfolio.slices)]
+            if len(held) > 1:
+                self.notifier.notify(self.clock(), "reconciliation", "critical", f"{symbol} at {broker_id} is held under {len(held)} instruments",
+                                     f"{', '.join(held)} share one position at the broker. Close all but one of them, then remove the duplicate instrument.")
+                continue
+            keep = held[0] if held else next((i for i in ids if i.startswith("ETF:")), ids[0])
+            for other in ids:
+                if other != keep:
+                    self.registry.unmap(broker_id, other)
+                    dropped.append(other)
+            log.warning("duplicate_broker_symbol", broker_id=broker_id, symbol=symbol, kept=keep, unmapped=[i for i in ids if i != keep])
+        return dropped
+
+    def ensure_brokers(self) -> list[str]:
+        """Connect again the external accounts the books still need (positions there, or a saved account state) that are
+        not connected, typically after a restart: until then no stop, target or close can reach them. Paper accounts are
+        reconnected (one attempt per minute while it fails, with one critical alert per outage); a live account never is,
+        and raises a critical alert instead. Returns the accounts connected now."""
+        if not self.settings.broker_autoconnect:
+            return []
+        connected_now: list[str] = []
+        present = {a.broker_id for a in self.brokers.all()}
+        with self.db.session() as session:
+            rows = [(r.id, r.is_live) for r in session.scalars(select(BrokerAccount).where(BrokerAccount.adapter != "paper"))]
+            saved = {account_id for account_id, _ in rows if session.get(AppSetting, f"broker_state:{account_id}") is not None}
+        now = self.clock()
+        for account_id, is_live in rows:
+            if account_id in present:
+                self._broker_outage.pop(account_id, None)
+                continue
+            if not (account_id in saved or any(k[0] == account_id for k in self.portfolio.slices)):
+                continue  # never used: nothing depends on it
+            outage = self._broker_outage.setdefault(account_id, {"since": now, "alerted": False, "last_try": None})
+            if is_live:
+                if not outage["alerted"]:
+                    outage["alerted"] = True
+                    self.notifier.notify(now, "broker", "critical", f"Live account {account_id} is not connected",
+                                         "Real-money accounts are never reconnected automatically. Until a person connects it (Brokers page), no "
+                                         "stop, target or close can reach its positions.")
+                continue
+            if outage["last_try"] is not None and (now - outage["last_try"]).total_seconds() < 60:
+                continue
+            outage["last_try"] = now
+            try:
+                self.connect_broker(account_id, "system:reconnect", http_client=self.broker_http_clients.get(account_id))
+            except RuntimeError_ as exc:
+                log.warning("broker_reconnect_failed", broker_id=account_id, error=str(exc))
+                if not outage["alerted"]:
+                    outage["alerted"] = True
+                    self.notifier.notify(now, "broker", "critical", f"Broker {account_id} is not connected",
+                                         f"Reconnecting failed ({exc}); tried again every minute. Until it succeeds no stop, target or close can "
+                                         f"reach the positions held there.")
+                continue
+            self._broker_outage.pop(account_id, None)
+            connected_now.append(account_id)
+            self.notifier.notify(now, "broker", "info", f"Broker {account_id} connected again", "after a restart or an outage")
+        return connected_now
 
     def disconnect_broker(self, account_id: str, actor: str) -> None:
         with self.lock:
@@ -651,6 +731,15 @@ class TradingRuntime:
                     continue
                 except KeyError:
                     pass
+                if inst.asset_class in (AssetClass.STOCK, AssetClass.ETF):
+                    # The same listing under the other class (a fund listed as a stock by a most-active list): one instrument only.
+                    twin = make_equity(ticker, market, AssetClass.ETF if inst.asset_class is AssetClass.STOCK else AssetClass.STOCK)
+                    try:
+                        self.registry.get(twin.id)
+                        out["existing"].append(twin.id)
+                        continue
+                    except KeyError:
+                        pass
                 self.registry.register(inst)
                 session.add(InstrumentRow(id=inst.id, asset_class=inst.asset_class.value, spec=inst.model_dump(mode="json"), is_active=True))
                 out["created"].append(inst.id)

@@ -12,6 +12,8 @@ from app.security.vault import CredentialVault
 
 # The test-suite covers every data connector, including the ones a default installation keeps switched off.
 os.environ.setdefault("QAT_ENABLED_PROVIDERS", "all")
+# No test may reach a real broker: automatic reconnection is enabled only by the tests that inject a fake one.
+os.environ["QAT_BROKER_AUTOCONNECT"] = "false"
 
 ADMIN = ("admin@example.com", "correct-horse-battery")
 VIEWER = ("viewer@example.com", "viewer-password-123")
