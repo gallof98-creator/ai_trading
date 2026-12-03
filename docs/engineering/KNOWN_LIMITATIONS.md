@@ -36,6 +36,13 @@ These are accepted or not yet fixed. Each states its consequence and whether a f
 - The count of refused closes (P1-1) is kept in memory. A restart starts it over.
 - The persisted state keeps the last 5,000 trades in the runtime blob. The `fills` table keeps all fills.
 
+## Corporate actions
+
+- Stock splits are recognised from the broker's position (whole ratio on the quantity and the average price), not from
+  a corporate-actions feed. A split on an instrument the platform does not hold changes nothing in the books, but the
+  stored price history must be split-adjusted by the data source (Alpaca bars are requested with `adjustment=all`).
+- Dividends, spin-offs, mergers and symbol changes are not modelled.
+
 ## Venue rules not modelled
 
 - **Alpaca's minimum order value for crypto** ("cost basis must be >= minimal amount of order 10", seen 6 times on

@@ -1543,3 +1543,62 @@ def test_one_alpaca_symbol_belongs_to_one_instrument_and_a_listing_is_never_adde
     out = rt.add_instruments(["TQQQ"], "US", "etf", "admin")
     assert out["created"] == [] and out["existing"] == [stock.id]
     rt.live.stop()
+
+
+def test_a_stock_split_is_taken_into_the_books_and_never_read_as_trades_or_a_stop(tmp_path):
+    """SNDK split 8-for-1 in November 2026 while the platform was short 7 at 775.63. The books kept -7 at 775.63: the
+    cover of 7 at 89 was booked as +4,410 EUR and the 49 shares the split added as a +30,860 EUR "close at the broker"
+    (actual result about +445 USD). A split is now recognised (whole ratio on the quantity, same ratio on the average
+    price) and the books, stops and targets adjusted; a stop never fires on the split price."""
+    from app.execution.engine import Protection
+    from app.portfolio.engine import Slice
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    iid, key = "STOCK:AAPL", ("alpaca-paper", "STOCK:AAPL", "ema_crossover")
+    rt.portfolio.slices[key] = Slice(10.0, 800.0, T0, 0.0)            # long 10 at 800, stop 760 watched by the platform
+    rt.portfolio.set_initial_stop(key, 40.0)
+    rt.engine.protections[key] = Protection(1, 40.0, 80.0, None, stop_price=760.0, soft_stop=True)
+    rt.portfolio.mark(iid, 800.0, rt.clock())
+    # Overnight: 8-for-1. Alpaca shows 80 shares at 100; the first price is 101.
+    fake.positions = [{"symbol": "AAPL", "qty": "80", "side": "long", "avg_entry_price": "100", "current_price": "101"}]
+    assert rt.engine.check_soft_exits(iid, 101.0, rt.clock()) == []
+    assert [o for o in fake.orders.values() if o["side"] == "sell" and o["type"] == "market"] == [], "the stop fired on the split price"
+    [oco] = [o for o in fake.orders.values() if o.get("order_class") == "oco"]       # protection placed again for 80 shares
+    assert float(oco["qty"]) == 80 and float(oco["legs"][0]["stop_price"]) == pytest.approx(95.0)
+    s, prot = rt.portfolio.slices[key], rt.engine.protections[key]
+    assert (s.qty, s.avg_price, s.initial_stop_distance) == (80.0, 100.0, 5.0)
+    assert prot.stop_price == pytest.approx(95.0) and prot.take_profit_distance == pytest.approx(10.0)
+    assert rt.portfolio.reconcile() == [] and rt.portfolio.trades == []
+    with rt.db.session() as db:
+        assert [n for n in db.query(Notification) if "Stock split of STOCK:AAPL (8-for-1)" in n.title]
+    # A real crash far through the stop (no split at the broker) still closes the position.
+    rt.engine.protections[key].soft_stop = True
+    rt.engine.protections[key].stop_order = rt.engine.protections[key].target_order = None
+    oco["status"] = "canceled"                                                     # as if the broker could not hold it
+    fake.positions[0].update(current_price="40")
+    rt.engine.check_soft_exits(iid, 40.0, rt.clock())
+    assert [o for o in fake.orders.values() if o["side"] == "sell" and o["type"] == "market"]
+    rt.live.stop()
+
+
+def test_a_short_through_a_split_and_a_reverse_split_are_both_recognised(tmp_path):
+    from app.portfolio.engine import Slice
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    key = ("alpaca-paper", "STOCK:AAPL", "ema_crossover")
+    rt.portfolio.slices[key] = Slice(-7.0, 775.63, T0, 0.0)            # the SNDK case
+    fake.positions = [{"symbol": "AAPL", "qty": "-56", "side": "short", "avg_entry_price": str(775.63 / 8), "current_price": "89"}]
+    notes = rt.engine.sync_with_broker(rt.clock(), fresh=True)
+    assert notes and rt.portfolio.slices[key].qty == pytest.approx(-56) and rt.portfolio.slices[key].avg_price == pytest.approx(96.95375)
+    rt.portfolio.slices[key] = Slice(100.0, 2.0, T0, 0.0)              # 1-for-10 reverse split
+    fake.positions = [{"symbol": "AAPL", "qty": "10", "side": "long", "avg_entry_price": "20", "current_price": "21"}]
+    rt.engine.sync_with_broker(rt.clock(), fresh=True)
+    assert rt.portfolio.slices[key].qty == pytest.approx(10) and rt.portfolio.slices[key].avg_price == pytest.approx(20)
+    # Shares moved by a whole ratio but the price did not: a person's trade, not a split (left to the usual confirmation).
+    rt.portfolio.slices[key] = Slice(10.0, 20.0, T0, 0.0)
+    fake.positions = [{"symbol": "AAPL", "qty": "20", "side": "long", "avg_entry_price": "20", "current_price": "21"}]
+    rt.engine.sync_with_broker(rt.clock(), fresh=True)
+    assert rt.portfolio.slices[key].qty == pytest.approx(10)
+    rt.live.stop()

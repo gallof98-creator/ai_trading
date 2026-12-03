@@ -154,6 +154,7 @@ class TradingEngine:
         self._close_refusals: dict[Key, list] = {}
         self._dust_refused: set[Key] = set()
         self._other_instance_alerted: set[str] = set()
+        self.splits_applied = 0
         self.started_at = wall_clock() if wall_clock else datetime.now(timezone.utc)  # orders before this are not this instance's to judge  # slices below the smallest order but worth too much to write off (alerted once)
         self.protections: dict[Key, Protection] = {}
         self.approvals: dict[str, PendingApproval] = {}
@@ -512,6 +513,8 @@ class TradingEngine:
     def _update_protection_at_close(self, key: Key, prot: Protection, close: float, ts: datetime) -> None:
         if prot.stop_price is None or self.portfolio.qty(key) == 0:
             return
+        if self._split_guard(key, close, ts):
+            return
         self._check_partial(key, prot, close, ts)
         if prot.soft_stop and (close - prot.stop_price) * prot.direction <= 0:
             self._close_slice(key, "stop_loss", ts)
@@ -535,6 +538,8 @@ class TradingEngine:
         out = []
         for key, prot in list(self.protections.items()):
             if key[1] != instrument_id or prot.stop_price is None or self.portfolio.qty(key) == 0:
+                continue
+            if self._split_guard(key, price, ts):
                 continue
             s = self.portfolio.slices[key]
             partial = self._check_partial(key, prot, price, ts)
@@ -1072,6 +1077,10 @@ class TradingEngine:
                     continue
                 if inst.asset_class.value == "crypto" and 0 < a and 0 < a - b <= 0.01 * a:
                     continue  # the fee taken in coins: booked by the portfolio reconciliation
+                ratio = self._split_ratio(adapter.broker_id, iid, a, b, reported.get(iid, []))
+                if ratio is not None:
+                    notes += self._apply_split(adapter.broker_id, iid, ratio, ts)
+                    continue
                 same_side = a == 0 or b == 0 or (a > 0) == (b > 0)
                 if not same_side:
                     continue  # reversed outside the platform: left as a discrepancy for a person to look at
@@ -1110,6 +1119,67 @@ class TradingEngine:
             self.journal.alert(ts, "reconciliation", "critical", f"Another copy of the platform is trading {adapter.broker_id}",
                                f"{len(foreign)} order(s) in this platform's format that this instance never sent, since {self.started_at:%Y-%m-%d %H:%M}: "
                                f"{sample}. Stop every other installation (docker ps -a on each machine) before trusting positions or results.")
+
+    SPLIT_RATIOS = range(2, 101)  # stock splits are whole ratios (8-for-1, 1-for-10...)
+
+    def _split_ratio(self, broker_id: str, iid: str, a: float, b: float, positions: list) -> float | None:
+        """The factor by which a stock split changed this position, or None. A split multiplies (or divides) the shares
+        the broker holds by a whole ratio and divides (or multiplies) their average price by the same ratio; nothing
+        else does both at once. SNDK, 8-for-1 in November 2026: the books held -7 at 775.63, the broker -56 at 96.95."""
+        inst = self.registry.get(iid)
+        if inst.asset_class.value not in ("stock", "etf") or a == 0 or b == 0 or (a > 0) != (b > 0):
+            return None
+        r = b / a
+        k = round(r) if r >= 1 else round(1 / r)
+        if k not in self.SPLIT_RATIOS:
+            return None
+        ratio = float(k) if r >= 1 else 1.0 / k
+        if abs(b - a * ratio) > max(inst.lot_size, 1e-6) * 2:
+            return None
+        broker_avg = next((p.avg_price for p in positions if p.avg_price), None)
+        slices = [s for key, s in self.portfolio.slices.items() if key[0] == broker_id and key[1] == iid]
+        books_avg = sum(abs(s.qty) * s.avg_price for s in slices) / sum(abs(s.qty) for s in slices) if slices else None
+        if not broker_avg or not books_avg or abs(broker_avg * ratio / books_avg - 1) > 0.03:
+            return None  # the shares moved but the price did not: not a split (a person's trade, kept for confirmation)
+        return ratio
+
+    def _apply_split(self, broker_id: str, iid: str, ratio: float, ts: datetime) -> list[str]:
+        """Adjust the books to a split: quantities x ratio; prices, stop distances and protections / ratio. Resting stops and
+        targets are placed again for the new quantities (a broker may cancel them on a split)."""
+        notes = []
+        for key, s in [(k, s) for k, s in self.portfolio.slices.items() if k[0] == broker_id and k[1] == iid]:
+            old = (s.qty, s.avg_price)
+            s.qty *= ratio
+            s.avg_price /= ratio
+            if s.initial_stop_distance:
+                s.initial_stop_distance /= ratio
+            prot = self.protections.get(key)
+            if prot is not None:
+                prot.stop_distance /= ratio
+                prot.stop_price = prot.stop_price / ratio if prot.stop_price is not None else None
+                prot.take_profit_distance = prot.take_profit_distance / ratio if prot.take_profit_distance else prot.take_profit_distance
+                prot.trailing_distance = prot.trailing_distance / ratio if prot.trailing_distance else prot.trailing_distance
+                self._place_protection(key, prot, ts)
+            notes.append(f"{iid} {key[2]}: {old[0]:g} at {old[1]:g} -> {s.qty:g} at {s.avg_price:g}")
+        self.splits_applied += 1
+        ratio_text = f"{ratio:g}-for-1" if ratio >= 1 else f"1-for-{1 / ratio:g}"
+        self.journal.alert(ts, "corporate_action", "warning", f"Stock split of {iid} ({ratio_text}) taken into the books",
+                           "; ".join(notes) + ". Results of these positions are measured on the split-adjusted figures from now on.")
+        return [f"split {ratio_text}: " + n for n in notes]
+
+    def _split_guard(self, key: Key, price: float, ts: datetime) -> bool:
+        """Before a stop or target watched by the platform acts on a price far from the position's entry (more than
+        `max_price_deviation`), read the broker's position now: a stock split moves the price by its ratio overnight
+        and would otherwise fire every stop at once. Returns True when a split was found and applied (the levels are
+        then adjusted and this price is judged again on the next one)."""
+        s = self.portfolio.slices.get(key)
+        if s is None or not s.avg_price or abs(price / s.avg_price - 1) <= self._limits().max_price_deviation:
+            return False
+        if self.registry.get(key[1]).asset_class.value not in ("stock", "etf"):
+            return False
+        applied = self.splits_applied
+        self.sync_with_broker(ts, only=(key[0], key[1]), fresh=True)
+        return self.splits_applied > applied
 
     def _book_external_close(self, adapter, iid: str, qty: float, direction: int, positions: list, ts: datetime) -> list[str]:
         self._check_other_instances(adapter, ts)

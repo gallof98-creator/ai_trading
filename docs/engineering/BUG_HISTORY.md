@@ -58,6 +58,39 @@ Severity:
   - `test_a_fill_far_from_the_market_price_raises_a_critical_alert`;
   - the extended `test_diagnose`.
 
+## BUG-2026-12-03f · P0 · Stock splits not handled (SNDK 8-for-1): fictitious +35,270 EUR, and stops exposed
+
+- **Found by the user:** "SNDK did a stock split". The numbers confirm 8-for-1 exactly:
+  - the platform was short 7 at 775.63 (19 November); the broker, after the split, held −56 at 96.954;
+  - on 30 November the platform covered 7 at 89.004 and bought 62.0849 at 89.18, so the broker held
+    −56 + 7 + 62.0849 = 13.0849;
+  - the books held 62.0849, and the difference of 49 (= 56 − 7) was booked as "closed at the broker" at 775.63.
+- **Recorded:** +4,410 EUR (cover) and +30,860 EUR (the 49).
+- **Actual:** 7 × (96.954 − 89.004) = +55.65 USD, plus 49 × (96.954 − 89.18) = +380.93 USD, about +436.6 USD in
+  total. The account equity was always right, because it comes from the broker. Only the trade records and the
+  statistics built on them are wrong.
+- **Root cause:**
+  - The books have no notion of corporate actions.
+  - A split changes the broker's quantity and price by the same whole ratio, and the platform read the change as
+    trades.
+  - Worse: a stop watched by the platform on a long position would have sold at the first post-split price.
+- **Fix:**
+  - `sync_with_broker` recognises a split immediately: the quantity changes by a whole ratio (2–100, or the inverse)
+    and the broker's average price by the same ratio within 3%.
+    It adjusts the quantities, average prices, initial stop distances, stops, targets and trailing distances, places
+    the resting protections again, and raises a warning.
+  - `_split_guard`: before a platform-watched stop or target acts on a price more than `max_price_deviation` from the
+    entry, the broker position is read again. A split is applied and the stop does not fire; a real crash still
+    closes.
+- **Tests:**
+  - `test_a_stock_split_is_taken_into_the_books_and_never_read_as_trades_or_a_stop`;
+  - `test_a_short_through_a_split_and_a_reverse_split_are_both_recognised`.
+- **Not done (needs the user's decision):** correcting the two stored SNDK trades. Results history is production
+  data.
+- **Lesson:** I explained the 775/89 gap with two wrong hypotheses (a stale broker price, then a second copy of the
+  platform) before the user supplied the domain fact. Check corporate actions first whenever a price jumps by a near
+  whole ratio.
+
 ## BUG-2026-12-03c · P0 · External accounts were not reconnected after a restart: stops had no route
 
 - **Symptom:** health report of 3 December 16:33. NVDA stops were refused 5 times between 13:04 and 14:15 with
