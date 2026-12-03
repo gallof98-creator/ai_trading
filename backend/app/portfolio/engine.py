@@ -76,6 +76,9 @@ class ClosedTrade:
     planned_exit: float | None = None
     slippage_r: float | None = None
     slippage_bps: float | None = None  # the same, in basis points of the planned price (what the validation setting takes)
+    # A correction made later by an administrator (e.g. a stock split the books missed): the original record, who, when
+    # and why. The trade's figures are the corrected ones; nothing is ever corrected silently.
+    correction: dict | None = None
 
     def to_dict(self) -> dict:
         d = asdict(self)

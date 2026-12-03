@@ -1602,3 +1602,36 @@ def test_a_short_through_a_split_and_a_reverse_split_are_both_recognised(tmp_pat
     rt.engine.sync_with_broker(rt.clock(), fresh=True)
     assert rt.portfolio.slices[key].qty == pytest.approx(10)
     rt.live.stop()
+
+
+def test_closed_trades_are_corrected_only_on_request_all_or_nothing_and_keep_their_original(tmp_path):
+    from app.analytics.report import breakdown
+    from app.portfolio.engine import ClosedTrade
+    from app.scripts.correct_split import plan
+
+    fake = FakeAlpaca()
+    rt = alpaca_runtime(tmp_path, fake)
+    t0 = datetime(2026, 11, 19, 17, 48, 1, tzinfo=timezone.utc)
+    t1, t2 = datetime(2026, 11, 30, 15, 16, 4, tzinfo=timezone.utc), datetime(2026, 12, 1, 8, 19, 50, tzinfo=timezone.utc)
+    a_net, b_net = 7 * (775.63 - 89.004286), 49 * (775.63 - 89.18)
+    rt.portfolio.trades += [
+        ClosedTrade("alpaca-paper", "STOCK:SNDK", "ema_crossover", -1, 7.0, t0, t1, 775.63, 89.004286, 0.0, a_net, a_net * 0.9, "signal",
+                    pnl_net_quote=a_net, pnl_base=a_net * 0.9, initial_stop_distance=40.0),
+        ClosedTrade("alpaca-paper", "STOCK:SNDK", "ema_crossover", 1, 49.0, t1 + timedelta(seconds=10), t2, 89.18, 775.63, 0.0, b_net, b_net * 0.9,
+                    "closed_at_broker", pnl_net_quote=b_net, pnl_base=b_net * 0.9)]
+    corrections, _ = plan([t.to_dict() for t in rt.portfolio.trades], "STOCK:SNDK", 8)
+    preview = rt.analytics.correct(corrections, "split 8-for-1", "admin", apply=False)
+    assert not preview["applied"] and rt.portfolio.trades[-1].exit_price == 775.63        # a preview changes nothing
+    rt.analytics.correct(corrections, "split 8-for-1", "admin", apply=True)
+    a, b = rt.portfolio.trades[-2:]
+    assert a.pnl_quote == pytest.approx(55.646248, abs=1e-6) and b.exit_reason == "split_netted" and b.exit_ts == t1 + timedelta(seconds=10)
+    assert b.correction["original"]["exit_price"] == 775.63 and b.correction["by"] == "admin" and b.correction["note"] == "split 8-for-1"
+    assert breakdown([t.to_dict() for t in rt.portfolio.trades], 30)["total"]["pnl_base"] == pytest.approx((55.646248 + 380.91375) * 0.9, abs=1e-3)
+    with pytest.raises(ValueError, match="nothing was changed"):                             # never corrected twice
+        rt.analytics.correct(corrections, "again", "admin", apply=True)
+    # Survives a restart.
+    rt.persist()
+    state = rt.portfolio.to_state()
+    rt.portfolio.load_state(state)
+    assert rt.portfolio.trades[-1].correction["original"]["exit_reason"] == "closed_at_broker"
+    rt.live.stop()

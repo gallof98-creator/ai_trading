@@ -85,8 +85,13 @@ Severity:
 - **Tests:**
   - `test_a_stock_split_is_taken_into_the_books_and_never_read_as_trades_or_a_stop`;
   - `test_a_short_through_a_split_and_a_reverse_split_are_both_recognised`.
-- **Not done (needs the user's decision):** correcting the two stored SNDK trades. Results history is production
-  data.
+- **Correction of the two stored SNDK trades:** authorised by the user on 3 December.
+  - It is made through the running platform: `POST /api/analytics/trades/correct` (administrators only, audited,
+    all or nothing, the original record kept on each trade as `correction`).
+  - Script: `python -m app.scripts.correct_split --instrument STOCK:SNDK --ratio 8` (preview), then `--apply`.
+  - Expected: A becomes +55.65 USD; B becomes a short remainder of 49 covered at 89.18 (`split_netted`), +380.91 USD.
+  - Tests: `tests/unit/test_correct_split.py` (hand-checked figures) and
+    `test_closed_trades_are_corrected_only_on_request_all_or_nothing_and_keep_their_original`.
 - **Lesson:** I explained the 775/89 gap with two wrong hypotheses (a stale broker price, then a second copy of the
   platform) before the user supplied the domain fact. Check corporate actions first whenever a price jumps by a near
   whole ratio.

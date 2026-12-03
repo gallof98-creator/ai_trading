@@ -35,6 +35,30 @@ def drift(_: User = Depends(viewer), rt: TradingRuntime = Depends(get_runtime)) 
         return rt.analytics.drift()
 
 
+admin = require_role(Role.ADMIN)
+
+
+@router.post("/trades/correct")
+def correct_trades(body: dict, user: User = Depends(admin), rt: TradingRuntime = Depends(get_runtime)) -> dict:
+    """Correct stored closed trades (administrators only; audited; the original record is kept on each trade). Body:
+    {"corrections": [{"match": {...}, "set": {...}}], "note": "...", "apply": false}. Without "apply": true only the
+    preview is returned. Trading, positions and the account are not touched."""
+    from ..monitoring.audit import record as audit_record
+
+    note = str(body.get("note") or "").strip()
+    if not note or not isinstance(body.get("corrections"), list) or not body["corrections"]:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "a note and at least one correction are required")
+    with rt.lock:
+        try:
+            out = rt.analytics.correct(body["corrections"], note, user.email, bool(body.get("apply")))
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
+    if out["applied"]:
+        with rt.db.session() as session:
+            audit_record(session, user.email, "trades.corrected", note=note, trades=len(out["trades"]))
+    return out
+
+
 @router.post("/refresh")
 def refresh(_: User = Depends(trader), rt: TradingRuntime = Depends(get_runtime)) -> dict:
     """Fill in what older trades lack (base P&L, initial risk, shadows) and follow the open shadow exits on the stored prices."""

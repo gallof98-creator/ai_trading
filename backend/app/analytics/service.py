@@ -180,6 +180,42 @@ class TradeAnalytics:
         return counts
 
     # ------------------------------------------------------------------ statistics
+    CORRECTABLE = ("direction", "qty", "entry_ts", "entry_price", "exit_ts", "exit_price", "exit_reason", "commission", "pnl_quote", "pnl",
+                   "pnl_net_quote", "pnl_base", "initial_stop_distance", "initial_risk_quote", "initial_risk_base", "r_multiple", "shadow")
+
+    def correct(self, corrections: list[dict], note: str, actor: str, apply: bool) -> dict:
+        """Correct stored closed trades (an administrator's decision, audited). Each correction names ONE trade by its
+        instrument, exit reason, exit minute, entry price and quantity, and the fields to set (only CORRECTABLE ones).
+        All or nothing: if any correction matches no trade or more than one, nothing is changed. The original record is
+        kept on the trade (`correction`). Without `apply`, only the preview is returned."""
+        from datetime import datetime as _dt
+
+        plan = []
+        for c in corrections:
+            m = c["match"]
+            hits = [t for t in self.rt.portfolio.trades
+                    if t.instrument_id == m["instrument_id"] and t.exit_reason == m["exit_reason"]
+                    and t.exit_ts.isoformat()[:16] == m["exit_ts"][:16] and abs(t.entry_price - m["entry_price"]) < 1e-6
+                    and abs(t.qty - m["qty"]) < 1e-9 and t.correction is None]
+            if len(hits) != 1:
+                raise ValueError(f"{m['instrument_id']} {m['exit_reason']} {m['exit_ts'][:16]}: {len(hits)} uncorrected trade(s) match, expected 1; "
+                                 "nothing was changed")
+            bad = [k for k in c["set"] if k not in self.CORRECTABLE]
+            if bad:
+                raise ValueError(f"fields that cannot be corrected: {', '.join(bad)}; nothing was changed")
+            plan.append((hits[0], c["set"]))
+        preview = [{"before": t.to_dict(), "after": {**t.to_dict(), **{k: (v.isoformat() if isinstance(v, _dt) else v) for k, v in new.items()}}}
+                   for t, new in plan]
+        if apply:
+            when = self.rt.clock().isoformat()
+            for t, new in plan:
+                original = t.to_dict()
+                for k, v in new.items():
+                    setattr(t, k, _dt.fromisoformat(v) if k in ("entry_ts", "exit_ts") and isinstance(v, str) else v)
+                t.correction = {"original": original, "note": note, "by": actor, "at": when}
+            self.rt.persist()
+        return {"applied": apply, "trades": preview, "note": note}
+
     def drift(self) -> dict:
         """Live results of each traded setup against its validation (see report.drift). Information only."""
         from ..quant_ai import opportunities as opp
