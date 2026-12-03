@@ -42,7 +42,7 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
               "reason": "signal | rejected: maximum of 30 concurrent positions reached"} for k in range(6)]
     resting = [{"status": "submitted", "instrument_id": "CRYPTO:DOGE/USD", "side": "buy", "type": "stop", "updated_at": iso(3 * 24 * 60),
                 "created_at": iso(3 * 24 * 60), "reason": "stop_loss"}]
-    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent + doge_now + limit + resting, "/api/trades": trades, "/api/system/instances": {"minutes": 15, "recent": [
+    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent + doge_now + limit + resting, "/api/trades": trades, "/api/system/instances": {"minutes": 15, "concurrent": ["abc:1", "old:7"], "recent": [
                                          {"instance": "abc:1", "seen": iso(1)}, {"instance": "old:7", "seen": iso(2)}]}, "/api/analytics/drift": {"rows": [
                                          {"strategy": "s", "instrument_id": "I", "timeframe": "1h", "status": "below", "live_trades": 12,
                                           "live_mean_r": -0.8, "validation_mean_r": 0.3, "threshold_r": -0.18}]},
@@ -60,7 +60,7 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
     assert "working for more than a day" not in problems
     assert "1 trade(s) with an implausible price move" in problems and "30,860.32" in problems and "SNDK alpaca-paper closed_at_broker" in problems
     assert "[stop_loss None reduce_only=None None]" in details    # which exit, order type, reduce-only flag, strategy
-    assert "2 copies of the platform wrote to this database" in problems and "old:7" in problems
+    assert "2 copies of the platform writing to this database AT THE SAME TIME" in problems and "old:7" in problems
 
 
 def test_the_instrument_detail_prints_every_order_field_that_says_where_an_order_came_from(tmp_path, monkeypatch, capsys):

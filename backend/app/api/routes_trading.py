@@ -327,9 +327,21 @@ def instances(minutes: int = 15, _: User = Depends(viewer), rt: TradingRuntime =
 
     since = datetime.now(timezone.utc) - timedelta(minutes=max(1, min(minutes, 1440)))
     rows = session.scalars(select(AppSetting).where(AppSetting.key.like("instance:%"))).all()
-    recent = [{"instance": r.key.removeprefix("instance:"), "seen": (r.value or {}).get("seen")} for r in rows
+    recent = [{"instance": r.key.removeprefix("instance:"), "seen": (r.value or {}).get("seen"), "started": (r.value or {}).get("started")} for r in rows
               if (r.value or {}).get("seen") and datetime.fromisoformat(r.value["seen"]) >= since]
-    return {"this": rt.instance_key().removeprefix("instance:"), "recent": sorted(recent, key=lambda x: x["seen"], reverse=True), "minutes": minutes}
+    # A restart leaves the old copy's last heartbeat BEFORE the new copy started: one after the other, not two at once.
+    # Copies are concurrent only when each was still writing after the other had started (a minute's margin).
+    margin = timedelta(minutes=1)
+
+    def overlaps(a: dict, b: dict) -> bool:
+        if not a.get("started") or not b.get("started"):
+            return True  # an older version without a start time: cannot tell, reported
+        return (datetime.fromisoformat(a["seen"]) > datetime.fromisoformat(b["started"]) + margin
+                and datetime.fromisoformat(b["seen"]) > datetime.fromisoformat(a["started"]) + margin)
+
+    concurrent = sorted({i["instance"] for i in recent for j in recent if i is not j and overlaps(i, j)})
+    return {"this": rt.instance_key().removeprefix("instance:"), "recent": sorted(recent, key=lambda x: x["seen"], reverse=True),
+            "concurrent": concurrent, "minutes": minutes}
 
 
 # ---------------------------------------------------------------- risk

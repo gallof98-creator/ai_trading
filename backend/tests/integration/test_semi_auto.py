@@ -1405,6 +1405,23 @@ def test_each_copy_of_the_platform_leaves_a_heartbeat_so_two_copies_on_one_datab
     with rt.db.session() as s:
         out = instances(15, None, rt, s)
     assert out["this"] in [i["instance"] for i in out["recent"]] and "old-container:7" in [i["instance"] for i in out["recent"]]
+    # A restart (3 December 19:05 / 19:07): the old copy last wrote BEFORE this one started. Not two copies.
+    now = datetime.now(timezone.utc)
+    with rt.db.session() as s:
+        row = s.get(AppSetting, "instance:old-container:7")
+        row.value = {"seen": (rt.process_started - timedelta(minutes=2)).isoformat(), "started": (now - timedelta(days=1)).isoformat()}
+    with rt.db.session() as s:
+        assert instances(15, None, rt, s)["concurrent"] == []
+    # Two copies at once: each still writing after the other started.
+    with rt.db.session() as s:
+        row = s.get(AppSetting, "instance:old-container:7")
+        row.value = {"seen": (now + timedelta(minutes=5)).isoformat(), "started": (now - timedelta(days=1)).isoformat()}
+    rt.persist()
+    with rt.db.session() as s:
+        future = s.get(AppSetting, rt.instance_key())
+        future.value = {**future.value, "seen": (now + timedelta(minutes=5)).isoformat()}
+    with rt.db.session() as s:
+        assert set(instances(15, None, rt, s)["concurrent"]) == {"old-container:7", rt.instance_key().removeprefix("instance:")}
     rt.live.stop()
 
 

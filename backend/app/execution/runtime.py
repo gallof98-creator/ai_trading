@@ -101,6 +101,7 @@ class TradingRuntime:
                  channels: list[Channel] | None = None, data_adapter: BrokerAdapter | None = None) -> None:
         self.db, self.settings, self.clock = db, settings, clock
         self.lock = threading.RLock()
+        self.process_started = datetime.now(timezone.utc)  # this copy's start (heartbeats tell a restart from two copies)
         self.broker_http_clients: dict[str, object] = {}  # injected HTTP clients (tests), reused on reconnection
         self._broker_outage: dict[str, dict] = {}
         self.registry = InstrumentRegistry()
@@ -416,7 +417,7 @@ class TradingRuntime:
         def write(session: Session) -> None:
             # Heartbeat of this copy of the platform. Two copies writing to one database (or trading one account) corrupt
             # each other's books; the health report lists every copy seen recently (see /api/system/instances).
-            heartbeat = {self.instance_key(): {"seen": datetime.now(timezone.utc).isoformat()}}
+            heartbeat = {self.instance_key(): {"seen": datetime.now(timezone.utc).isoformat(), "started": self.process_started.isoformat()}}
             values = {**heartbeat, "runtime:portfolio": self.portfolio.to_state(), "runtime:risk": self.risk.to_state(), "runtime:engine": self.engine.to_state(),
                       "runtime:meta": {"kinds": self.kinds, "replays": self.replays, "driven": self.driven, "evidence": self.evidence}}
             for adapter in self.brokers.all():

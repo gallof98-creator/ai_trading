@@ -58,6 +58,23 @@ Severity:
   - `test_a_fill_far_from_the_market_price_raises_a_critical_alert`;
   - the extended `test_diagnose`.
 
+## BUG-2026-12-03g · P3 · The "two copies of the platform" check fired on a restart
+
+- **Symptom:** after the user's restart at 19:05, the health report said "2 copies of the platform wrote to this
+  database". The old container's last heartbeat (19:05) and the new one's (19:07) were both within 15 minutes.
+- **Fix:** each heartbeat records its copy's start time. Copies count as concurrent only when each was still writing
+  more than a minute after the other started. A restart is now a detail, not a problem.
+- **Test:** `test_each_copy_of_the_platform_leaves_a_heartbeat_so_two_copies_on_one_database_are_seen` (restart and
+  concurrent cases).
+
+## SNDK correction applied (3 December, by the user)
+
+After the correction the totals are true for the first time:
+- net −3,502 EUR;
+- expectancy −0.32R over 359 trades (exploration −0.57R over 57, candidates −0.07R over 42);
+- stop losses −1.28R over 192 trades;
+- the user's manual exits against the system's: +3.6R against −29.9R.
+
 ## BUG-2026-12-03f · P0 · Stock splits not handled (SNDK 8-for-1): fictitious +35,270 EUR, and stops exposed
 
 - **Found by the user:** "SNDK did a stock split". The numbers confirm 8-for-1 exactly:
