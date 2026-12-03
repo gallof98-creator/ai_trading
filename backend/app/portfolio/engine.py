@@ -418,10 +418,14 @@ class PortfolioEngine:
         return problems
 
     def residual_below_lot(self, inst, internal: float, reported: float) -> bool:
-        """Crypto coins left at the broker after the books closed the position, fewer than the smallest order: no venue
-        can sell them (the fee was taken in coins), so they are not a discrepancy, provided they are worth at most
-        `dust_max_value`. A larger holding stays a discrepancy, whatever minimum the venue reported."""
-        if not (inst.asset_class is AssetClass.CRYPTO and abs(internal) < 1e-12 and 0 < abs(reported) < inst.smallest_order - 1e-12):
+        """Crypto coins left at the broker beyond the books, fewer than the smallest order: no venue can sell them (the
+        fee was taken in coins, closes go out in whole lots), so they are not a discrepancy, provided they are worth at most
+        `dust_max_value`. This holds whatever the books hold: dust left by one close must not turn the next close's dust
+        into a "position opened outside the platform". The books holding MORE than the broker is not dust (that is the fee
+        in coins, see _fee_in_kind, or a real discrepancy). A larger amount stays a discrepancy."""
+        extra = abs(reported) - abs(internal)
+        same_side = internal == 0 or reported == 0 or (internal > 0) == (reported > 0)
+        if not (inst.asset_class is AssetClass.CRYPTO and same_side and 0 < extra < inst.smallest_order - 1e-12):
             return False
         price = self.prices.get(inst.id)
         if not price:
@@ -430,7 +434,7 @@ class PortfolioEngine:
         if not known:
             return False  # no time-stamped price to value it at: not tolerated
         factor = self._close_rate(inst.quote_currency, known[-1][0])[3]
-        return factor is not None and abs(reported) * price * inst.contract_multiplier * factor <= self.dust_max_value
+        return factor is not None and extra * price * inst.contract_multiplier * factor <= self.dust_max_value
 
     FEE_IN_KIND_MAX = 0.01  # crypto venues charge at most a fraction of a percent; anything larger is a real discrepancy
 

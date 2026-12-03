@@ -158,11 +158,16 @@ def main() -> None:
         notes.append(f"rejected {n} x {reason}")
     # The same instrument refused again and again is a loop, whatever the reason (see BUG-2026-11-26).
     # With WHEN it last happened and WHY: a refusal that stopped days ago (e.g. before an update) is history, not a live problem.
-    per_instrument = Counter((o.get("instrument_id"), o.get("side")) for o in orders if o.get("status") == "rejected")
-    for (iid, side), n in per_instrument.most_common(10):
+    # Grouped by instrument, side AND reason: grouping by instrument only joined the newest time of one reason with the
+    # most frequent (older) reason of another, and showed a problem that had ended days before (3 December).
+    def why_of(o):
+        return (o.get("reason") or "").split(" | ")[-1][:110]
+
+    per_instrument = Counter((o.get("instrument_id"), o.get("side"), why_of(o)) for o in orders if o.get("status") == "rejected")
+    for (iid, side, _why), n in per_instrument.most_common(12):
         if n < 5:
             continue
-        mine = [o for o in orders if o.get("status") == "rejected" and (o.get("instrument_id"), o.get("side")) == (iid, side)]
+        mine = [o for o in orders if o.get("status") == "rejected" and (o.get("instrument_id"), o.get("side"), why_of(o)) == (iid, side, _why)]
         last = max(mine, key=lambda o: o.get("updated_at") or "")
         age = _age_minutes(last.get("updated_at"))
         why = Counter((o.get("reason") or "").split(" | ")[-1][:110] for o in mine).most_common(1)[0][0]

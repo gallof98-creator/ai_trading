@@ -58,6 +58,49 @@ Severity:
   - `test_a_fill_far_from_the_market_price_raises_a_critical_alert`;
   - the extended `test_diagnose`.
 
+## RESOLVED 2026-12-03 · The DOGE "lot size" refusals of 2–3 December never existed: my health report merged two reasons
+
+- **Evidence:** `diagnose --instrument CRYPTO:DOGE/USD` lists no "lot size" refusal among the 40 newest DOGE orders.
+  The report grouped refusals by instrument and side only. It printed the most frequent reason ("lot size", which
+  ended on 30 November) next to the newest time of a different reason ("no longer held", 3 December 05:21).
+- **Cost:** two days of searching for a code path, plus a wrong hypothesis (a second copy of the platform) presented to
+  the user as likely.
+- **Fix:** refusals are grouped by instrument, side and reason. Test: `test_diagnose` (two reasons on one instrument).
+- **Lesson:** a diagnostic tool is code too. When its output contradicts verified code behaviour, test the tool
+  before hunting in the code.
+
+## BUG-2026-12-03a · P1 · Two stops in the same minute: the second was held back 30 minutes
+
+- **What happened (3 December 05:21):** the rsi_reversion and bollinger_reversion stops on DOGE fired together.
+  Alpaca showed the rsi sale before the books did, so bollinger's attributable share looked gone. It was refused 3
+  times as "no longer held", then held back by the refusal back-off (P1-1). The stop went out at 05:57.
+- **Fix:**
+  - The holding check is skipped while another platform order on the instrument is on its way.
+  - "No longer held" refusals do not count toward the back-off; `sync_with_broker` handles them.
+- **Tests:**
+  - `test_two_stops_in_the_same_minute_do_not_block_each_other_for_half_an_hour`;
+  - `test_a_no_longer_held_refusal_is_not_counted_toward_the_back_off`.
+
+## BUG-2026-12-03b · P2 · DOGE dust adopted as "positions opened outside the platform"
+
+- **What happened:** once the books held one piece of dust, the next close's dust was compared with a non-zero book
+  and adopted as a manual position (4 warnings, about 0.000006 DOGE each).
+- **Fix:** `residual_below_lot` tolerates a broker holding that exceeds the books by less than the smallest order,
+  within `dust_max_value`, whatever the books hold. The books holding more stays the fee-in-kind path.
+- **Test:** `test_dust_left_by_successive_closes_is_never_adopted_as_a_position_opened_outside_the_platform`.
+
+## VERIFIED 2026-12-03 · SNDK +30,860 EUR is fictitious
+
+- The 1 December "closed_at_broker" exit price, 775.63, equals exactly the fill price of the platform's own short entry
+  of 19 November (o0014831). The old `closed_outside` (no time bound) took it as the exit of a different position,
+  opened on 30 November around 89.
+- Its client id was no longer in the 20,000 kept client ids: the engine counter was at about 211,000.
+- Fixed on 2 December (fills after the opening only, plus the price-deviation guard).
+- **Still open:**
+  - why the 19 November fill itself is at 775.63, while the 30 November fills are about 89;
+  - who sold 49 SNDK at the broker before 1 December 08:19 UTC;
+  - whether to correct or exclude the stored trade. Correcting stored results needs the user's decision.
+
 ## HYPOTHESIS 2026-12-03 · P0 · A second, older copy of the platform trading the same Alpaca account
 
 **REFUTED on the user's Mac (3 December):**

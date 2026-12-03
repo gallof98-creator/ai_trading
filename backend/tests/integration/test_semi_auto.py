@@ -1406,3 +1406,65 @@ def test_each_copy_of_the_platform_leaves_a_heartbeat_so_two_copies_on_one_datab
         out = instances(15, None, rt, s)
     assert out["this"] in [i["instance"] for i in out["recent"]] and "old-container:7" in [i["instance"] for i in out["recent"]]
     rt.live.stop()
+
+
+def doge_at_alpaca(tmp_path):
+    fake = FakeAlpaca()
+    fake.assets.append({"symbol": "DOGE/USD", "tradable": True, "shortable": False, "fractionable": True, "class": "crypto"})
+    rt = alpaca_runtime(tmp_path, fake)
+    iid = "CRYPTO:DOGE/USD"
+    rt.registry.register(Instrument(id=iid, asset_class=AssetClass.CRYPTO, symbol="DOGE/USD", base_currency="DOGE", quote_currency="USD",
+                                    calendar="24x7", lot_size=0.00001, min_qty=0.00001))
+    rt.brokers.get("alpaca-paper").map_instruments()
+    rt.portfolio.mark(iid, 0.06, rt.clock())
+    return fake, rt, iid
+
+
+def test_two_stops_in_the_same_minute_do_not_block_each_other_for_half_an_hour(tmp_path):
+    """3 December 05:21: the rsi_reversion and bollinger_reversion stops on DOGE fired together. Alpaca already showed the
+    rsi sale while the books did not, so bollinger's share looked gone: refused 3 times as "no longer held", then held
+    back 30 minutes by the refusal back-off; the stop went out at 05:57."""
+    from app.portfolio.engine import Slice
+
+    fake, rt, iid = doge_at_alpaca(tmp_path)
+    rsi, boll = ("alpaca-paper", iid, "rsi_reversion"), ("alpaca-paper", iid, "bollinger_reversion")
+    rt.portfolio.slices[rsi] = Slice(27_281.28163, 0.061, T0, 0.0)
+    rt.portfolio.slices[boll] = Slice(363.69628, 0.061, T0, 0.0)
+    fake.positions = [{"symbol": "DOGE/USD", "qty": str(27_281.28163 + 363.69628), "side": "long", "avg_entry_price": "0.061", "current_price": "0.06"}]
+    [rsi_close] = [o for o in [rt.engine._close_slice(rsi, "stop_loss", rt.clock())] if o]
+    assert rsi_close.status.value == "submitted"
+    rsi_at_alpaca = next(o for o in fake.orders.values() if o["side"] == "sell")
+    fake.fill(rsi_at_alpaca["id"], 0.06)            # Alpaca executed the rsi sale...
+    fake.positions[0]["qty"] = "363.69628"          # ...and shows it, before the platform has polled and booked it
+    boll_close = rt.engine._close_slice(boll, "stop_loss", rt.clock())
+    assert boll_close.status.value == "submitted", boll_close.reason
+    rt.live.stop()
+
+
+def test_a_no_longer_held_refusal_is_not_counted_toward_the_back_off(tmp_path):
+    from app.portfolio.engine import Slice
+
+    fake, rt, iid = doge_at_alpaca(tmp_path)
+    boll = ("alpaca-paper", iid, "bollinger_reversion")
+    for minute in range(4):
+        rt.portfolio.slices[boll] = Slice(363.69628, 0.061, T0, 0.0)
+        fake.positions = []                         # gone at the broker (each time the books are told again)
+        out = rt.engine._close_slice(boll, "stop_loss", rt.clock() + timedelta(seconds=minute))
+        assert out is not None and "no longer held" in out.reason
+    assert not rt.engine.close_held_back(boll, rt.clock() + timedelta(seconds=5))
+    rt.live.stop()
+
+
+def test_dust_left_by_successive_closes_is_never_adopted_as_a_position_opened_outside_the_platform(tmp_path):
+    """Four "Position opened outside the platform: DOGE" of 0.000006 DOGE: once the books held one piece of dust, the next
+    piece was no longer recognised as dust and was adopted as a manual position."""
+    from app.portfolio.engine import Slice
+
+    fake, rt, iid = doge_at_alpaca(tmp_path)
+    dust = ("alpaca-paper", iid, "manual:broker")
+    rt.portfolio.slices[dust] = Slice(5.66e-05, 0.0585, T0, 0.0)
+    fake.positions = [{"symbol": "DOGE/USD", "qty": str(5.66e-05 + 5.52e-06), "side": "long", "avg_entry_price": "0.06", "current_price": "0.06"}]
+    assert rt.engine.sync_with_broker(rt.clock(), confirmed=True, fresh=True) == []
+    assert rt.portfolio.reconcile() == []
+    assert rt.portfolio.qty(dust) == pytest.approx(5.66e-05)
+    rt.live.stop()

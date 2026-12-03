@@ -34,7 +34,10 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
                "qty": 1.0, "entry_price": 1.0, "exit_price": 2.0, "pnl_base": 30_000.0, "r_multiple": 40.0},
               {"exit_ts": iso(30), "entry_ts": iso(3000), "instrument_id": "STOCK:SNDK", "broker_id": "alpaca-paper", "strategy": "ema_crossover",
                "exit_reason": "closed_at_broker", "qty": 49.0, "entry_price": 89.18, "exit_price": 775.63, "pnl_base": 30_860.32, "r_multiple": 132.4}]
-    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent, "/api/trades": trades, "/api/system/instances": {"minutes": 15, "recent": [
+    # The same instrument and side, another reason, recent: must not lend its time to the old reason (3 December).
+    doge_now = [{"status": "rejected", "instrument_id": "CRYPTO:DOGE/USD", "side": "sell", "updated_at": iso(20 + k), "created_at": iso(20 + k),
+                 "reason": "stop_loss | rejected: the position is no longer held at the broker"} for k in range(5)]
+    out = run(monkeypatch, capsys, {"/health": {"status": "ok"}, "/api/orders": old + recent + doge_now, "/api/trades": trades, "/api/system/instances": {"minutes": 15, "recent": [
                                          {"instance": "abc:1", "seen": iso(1)}, {"instance": "old:7", "seen": iso(2)}]}, "/api/analytics/drift": {"rows": [
                                          {"strategy": "s", "instrument_id": "I", "timeframe": "1h", "status": "below", "live_trades": 12,
                                           "live_mean_r": -0.8, "validation_mean_r": 0.3, "threshold_r": -0.18}]},
@@ -42,7 +45,8 @@ def test_repeated_refusals_say_when_they_last_happened_and_only_recent_ones_are_
                                          {"exit_reason": "stop_loss", "with_slippage": 3, "avg_slippage_r": -0.3, "avg_slippage_bps": -25.0, "worst_slippage_r": -1.4}]}})
     problems, details = out.split("DETAILS")
     assert "buy STOCK:CLS rejected 6 times" in problems and "no longer held" in problems
-    assert "DOGE" not in problems, "a refusal that stopped three days ago is history, not a live problem"
+    assert "not a multiple of lot size" not in problems, "a refusal that stopped three days ago is history, not a live problem"
+    assert "sell CRYPTO:DOGE/USD rejected 5 times" in problems and "no longer held" in problems
     assert "(old, not repeating now) sell CRYPTO:DOGE/USD rejected 30 times" in details and "not a multiple of lot size" in details
     assert "slippage at stop_loss: 3 trades, average -0.3 R (-25.0 bps), worst -1.4 R" in details
     assert "largest: " in details and "closed_at_broker evidence exploration" in details and "R 40.0" in details

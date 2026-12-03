@@ -200,10 +200,10 @@ class TradingEngine:
     def _is_automatic_close(self, order: Order) -> bool:
         return order.reduce_only and not (order.reason or "").startswith(self.MANUAL_CLOSES)
 
-    def _reject(self, order: Order, reason: str, ts: datetime, alert: bool = True) -> Order:
+    def _reject(self, order: Order, reason: str, ts: datetime, alert: bool = True, count: bool = True) -> Order:
         rejected = order.model_copy(update={"status": OrderStatus.REJECTED, "reason": f"{order.reason or ''} | rejected: {reason}".strip(" |"),
                                             "updated_at": ts})
-        if self._is_automatic_close(order):
+        if count and self._is_automatic_close(order):
             alert = self._close_refused((order.broker_id, order.instrument_id, order.strategy), order, reason, ts) and alert
         if alert:
             self.journal.alert(ts, "order_rejected", "warning", f"Order rejected: {order.side.value} {order.qty:g} {order.instrument_id}", reason)
@@ -950,7 +950,10 @@ class TradingEngine:
             if covered is not None and covered <= 0:
                 # Nothing left to close at the broker (the user closed it there): sending would open the opposite position.
                 self._entry_protection.pop(order.id, None)
-                rejected = self._reject(order, "the position is no longer held at the broker (closed outside the platform); nothing was sent", ts)
+                # Not counted toward the back-off of repeated refusals: the books are brought in line by sync_with_broker
+                # just below, and a stop must not wait 30 minutes because of a moment's difference with the broker.
+                rejected = self._reject(order, "the position is no longer held at the broker (closed outside the platform); nothing was sent", ts,
+                                        count=False)
                 self.sync_with_broker(ts, only=(order.broker_id, order.instrument_id))
                 return rejected
             if covered is not None and covered < order.qty - 1e-12:
@@ -1019,6 +1022,13 @@ class TradingEngine:
         except BrokerError:
             return None  # an exit is never held back because the positions could not be read
         if getattr(adapter, "stale", False):
+            return None
+        # Another of our orders on this instrument is on its way (e.g. two stops fired in the same minute): the broker may
+        # already show its effect while the books do not, so this slice's share cannot be judged now. The close is sent;
+        # the broker itself refuses anything it does not hold.
+        protective = {o.id for p in self.protections.values() for o in (p.stop_order, p.target_order) if o is not None}
+        if any(o.id != order.id and o.broker_id == order.broker_id and o.instrument_id == order.instrument_id and o.id not in protective
+               for o in self.open_orders()):
             return None
         # At a netting venue the broker's position is the sum of every strategy's slice: what belongs to THIS slice is the
         # broker's position less the other slices (two strategies long 10 and 5: the broker holds 15, this one owns 10 or 5).
