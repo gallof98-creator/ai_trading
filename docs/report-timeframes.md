@@ -82,3 +82,25 @@ Setup con R medio positivo: 5 su 80 a 15 minuti, 18 su 80 a 1 ora, 32 su 80 a 1 
 2. **Usa il giornaliero (1d)**, dove i costi sono trascurabili rispetto al movimento.
 3. **Spegni l'exploration** (−0,57R sui tuoi 57 trade reali).
 4. Per le azioni, dove Alpaca non ha commissioni, lo stesso studio va rifatto con la tua chiave, sul tuo sistema.
+
+## Confronto con i trade reali (trade_study sul sistema dell'utente, 4 dicembre)
+
+Sono 346 trade chiusi dalla regola della strategia (stop, take profit o segnale). Le chiusure manuali, gli incroci,
+la polvere e le correzioni degli split sono esclusi.
+
+| Gruppo | Trade | R medio | Stop | Stop entro 1 h | Distanza stop | Costi in R |
+|---|---:|---:|---:|---:|---:|---:|
+| 1h azioni | 185 | −0,25 | 60% | 7% | 5,1% | 0,04 |
+| 15m azioni | 48 | −0,30 | 65% | 52% | 2,9% | 0,08 |
+| 15m crypto | 40 | −0,34 | 68% | 56% | 0,8% | 0,55 |
+| **5m crypto** | 21 | **−2,34** | 86% | 89% | 0,36% | **1,13** |
+| 1h crypto | 18 | −0,50 | 44% | 25% | 2,0% | 0,21 |
+| 1d azioni | 15 | −0,31 | 67% | 20% | 8,9% | 0,02 |
+
+- **Crypto intraday:** costi e stop stretti confermano lo studio. A 5 minuti ogni trade parte con più di 1R di costi e
+  gli stop scattano quasi tutti entro l'ora.
+- **Azioni:** i costi sono trascurabili (0,02–0,08R), eppure il risultato è negativo anche prima dei costi (circa
+  −0,2R a 1 ora). Lì il problema non sono i costi ma l'assenza di vantaggio delle strategie. Lo studio dei timeframe
+  sulle azioni non è stato fatto: servono i dati azionari salvati sul sistema dell'utente.
+- **Strategie e strumenti positivi** (zscore_reversion +0,52R su 16 trade, LITE +1,02R su 13): campioni troppo piccoli
+  per distinguerli dal caso.
