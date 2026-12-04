@@ -35,6 +35,9 @@ class PortfolioState:
     # Each account's own equity (base currency). Position sizes and exposure limits are fractions of the equity of the
     # account the order goes to: a second account's capital must never enlarge positions in the first one.
     account_equity: dict[str, float] = field(default_factory=dict)
+    # Portfolio factors, when known: instrument id -> sector, and instrument id -> {benchmark id: beta}.
+    sectors: dict[str, str] = field(default_factory=dict)
+    betas: dict[str, dict[str, float]] = field(default_factory=dict)
 
     def scoped(self, broker_id: str) -> "PortfolioState":
         """This state seen from one account: its own equity and its own positions. Unchanged when accounts are unknown."""

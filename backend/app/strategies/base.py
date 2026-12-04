@@ -34,6 +34,9 @@ class Strategy(ABC):
     category: ClassVar[str]
     description: ClassVar[str] = ""
     Params: ClassVar[type[StrategyParams]] = StrategyParams
+    # Asset classes the strategy is meant for (None = any). The Autopilot validates and trades it on those only: an
+    # opening-range strategy has no meaning on a market that never opens (crypto).
+    asset_classes: ClassVar[tuple[str, ...] | None] = None
 
     def __init__(self, params: dict | StrategyParams | None = None) -> None:
         self.params = params if isinstance(params, StrategyParams) else self.Params(**(params or {}))

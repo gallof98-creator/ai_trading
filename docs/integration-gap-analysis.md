@@ -132,3 +132,28 @@ cambio di provider senza prova, promozione dal solo backtest.
   - Opzione `lifecycle.enforce_for_live` (spenta): live solo per strategie approved.
   - Test: `tests/integration/test_lifecycle.py`.
 - **1b, AI Research Engine:** rimandato per decisione dell'utente.
+- **2a, feature di volume per le strategie: fatto (4 dicembre).**
+  - Un'unica implementazione in `market_data/session_features.py`, usata sia dalle strategie (`strategies/indicators.py`)
+    sia dal data hub: VWAP di sessione, RVOL per fascia oraria, opening range (noto solo a finestra chiusa), ampiezza
+    del range in ATR, forza del breakout.
+  - Test di causalità: troncare o alterare le barre future non cambia nessun valore passato.
+- **2b, famiglia ORB: fatta (4 dicembre), sperimentale.**
+  - Strategia `opening_range_breakout`, solo azioni ed ETF USA, finestre 5/15/30 minuti, long e short, conferme VWAP,
+    RVOL ed EMA, stop sul lato opposto del range o in ATR, take profit in R, flat prima della chiusura (mai overnight).
+  - L'Autopilot non la propone su barre giornaliere né su asset class diverse.
+  - Studio sui dati salvati sul tuo sistema: `docker compose exec api python -m app.scripts.orb_study`. Finché lo
+    studio non mostra setup validati, resta sperimentale.
+- **3a, rischio di portafoglio: fatto (4 dicembre), tutto spento di default.**
+  - Settore dal codice SIC della SEC (gratis, letto con l'indice dei filing che la piattaforma già scarica); mappa SIC
+    → settore in `risk/factors.py`, approssimata e documentata.
+  - Beta verso SPY e QQQ dalle barre giornaliere salvate (250 giorni, minimo 60), solo se il limite è acceso.
+  - Limiti nuovi in Impostazioni → Risk limits: esposizione massima per settore, esposizione netta pesata per beta,
+    budget di rischio per strategia agli stop. Il sizing riduce le posizioni per starci; il risk engine rifiuta il
+    resto.
+- **3b, qualità d'esecuzione: fatto (4 dicembre).**
+  - Ogni ordine registra il prezzo del segnale, il prezzo su cui è stato inviato (aggiornato all'approvazione), l'orario
+    d'invio e quello del primo fill.
+  - Report: `/api/analytics/execution-quality` e il report di salute (`diagnose`). Riporta slittamento in bp (mediana
+    e p90) e latenza, per conto, asset class, entrata/uscita e tipo d'ordine. I fill simulati sono riportati a parte:
+    sono il modello di costo, non una misura.
+  - Gli ordini precedenti al 4 dicembre non hanno questi dati e sono contati come "senza misura".

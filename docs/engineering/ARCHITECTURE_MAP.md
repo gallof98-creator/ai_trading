@@ -5,7 +5,7 @@ the paths an order actually takes and the places where state lives.
 
 ## Size
 
-- Backend: about 22,000 lines of Python in `backend/app`, and 528 test cases in `backend/tests`.
+- Backend: about 22,000 lines of Python in `backend/app`, and 556 test cases in `backend/tests`.
 - Frontend: about 4,200 lines of TypeScript.
 - The two largest modules are `execution/runtime.py` (about 1,700 lines) and `execution/engine.py` (about 1,060 lines).
 
@@ -18,9 +18,12 @@ strategy (strategies/library) ─► profile transform (strategies/profile) ─�
         │ same functions in: backtest (backtesting) · validation (quant_ai/opportunities walk-forward) · live (engine)
         ▼
 TradingEngine.on_signal ─► position_size (risk/sizing, per-account equity) ─► RiskEngine.evaluate (scoped state)
+        │ portfolio factors (risk/factors: SEC sector, beta) set by runtime.factors_refresh on PortfolioEngine.sectors/betas
+        │ lifecycle gate (quant_ai/lifecycle): live only for approved strategies when lifecycle.enforce_for_live
         ▼                                     mode SEMI ─► approvals ─► resolve_approval ─┐
 TradingEngine._route ───────────────────────────────────────────────────────────────────┴─► _submit ─► _submit_inner
         _submit_inner = THE CHOKE POINT:
+          stamps submitted_at (requested_price/signal_price set in _route and resolve_approval; first_fill_at in _handle_fills)
           idempotency (_client_ids, _acted_on) · whole lots for closes · free reserved shares (Alpaca)
           · broker-holding check for venues without reduce-only · retries with lookup (_adopt, _unconfirmed)
         ▼
@@ -30,7 +33,7 @@ fills: poll_orders / _handle_fills ─► _apply_fill ─► PortfolioEngine.on_
         ▼                               └─► journal (orders, fills: what the BROKER executed)
 protection: _place_protection (stop / OCO at the broker) or soft exits (check_soft_exits on every live price)
         ▼
-analytics (analytics/report, shadow exits) · returns (PortfolioEngine.returns) · health report (scripts/diagnose)
+analytics (analytics/report, shadow exits, analytics/execution_quality) · returns (PortfolioEngine.returns) · health report (scripts/diagnose)
 ```
 
 ## Where state lives

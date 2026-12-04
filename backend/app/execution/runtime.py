@@ -288,6 +288,60 @@ class TradingRuntime:
             promoted = lifecycle.promote_on_evidence(session, opp.validations(session, now), now)
         return {"experiments_registered": len(added), "experiments_validated": len(promoted)}
 
+    def factors_refresh(self, instrument_ids: list[str]) -> dict:
+        """Sectors (SEC industry code) and betas to the benchmarks (stored daily bars) of the US stocks and ETFs among
+        `instrument_ids` and the open positions, for the risk engine's portfolio-factor limits. Read-only on market data;
+        an instrument without enough history keeps no beta (the limit then counts it with beta_default)."""
+        from ..domain.models import AssetClass
+        from ..market_data.quality import DataKind
+        from ..market_data.store import BarStore
+        from ..risk.factors import beta, sector_from_sic
+
+        limits = self.user_settings.risk
+        held = [k[1] for k, s in self.portfolio.slices.items() if s.qty]
+        ids = []
+        for iid in dict.fromkeys([*held, *instrument_ids]):
+            try:
+                inst = self.registry.get(iid)
+            except KeyError:
+                continue
+            if inst.asset_class in (AssetClass.STOCK, AssetClass.ETF):
+                ids.append(inst)
+        sectors = dict(self.portfolio.sectors)
+        for inst in ids:
+            if inst.asset_class is AssetClass.STOCK and (name := sector_from_sic(self.company.sic(inst.symbol))):
+                sectors[inst.id] = name
+        store, closes = BarStore(), {}
+
+        def close_of(iid: str):
+            if iid not in closes:
+                with self.db.session() as session:
+                    ds = store.load(session, iid, "1d", last=limits.beta_lookback_days + 1)
+                closes[iid] = ds.bars["close"] if ds is not None and ds.kind is not DataKind.SIMULATED else None
+            return closes[iid]
+
+        betas, missing = dict(self.portfolio.betas), []
+        if limits.max_beta_exposure is None:  # reading daily bars every cycle only when the limit is on
+            self.portfolio.sectors = sectors
+            return {"factor_sectors": len(sectors), "factor_betas": "beta limit off"}
+        for bench in limits.beta_benchmarks:
+            if close_of(bench) is None:
+                missing.append(bench)
+        for inst in ids:
+            mine = close_of(inst.id)
+            row = {}
+            for bench in limits.beta_benchmarks:
+                if inst.id == bench or mine is None or closes.get(bench) is None:
+                    continue
+                b = beta(mine, closes[bench], limits.beta_lookback_days, limits.beta_min_days)
+                if b is not None:
+                    row[bench] = b
+            if row:
+                betas[inst.id] = row
+        self.portfolio.sectors, self.portfolio.betas = sectors, betas
+        return {"factor_sectors": len(sectors), "factor_betas": len(betas),
+                **({"factor_benchmarks_without_daily_bars": missing} if missing else {})}
+
     def experiment_status(self, strategy: str) -> str | None:
         """The lifecycle status of the experiment a strategy implements (the most advanced one, if several)."""
         from ..database.models import Experiment
@@ -1773,7 +1827,7 @@ class TradingRuntime:
         # exposure room or the risk budget: it is reduced to what fits now (never increased).
         state = self.engine._risk_state(ts)
         unit = price * inst.contract_multiplier * intent.fx_rate
-        fits = [order.qty, self.risk.headroom(order.broker_id, inst, order.strategy, state) / unit]
+        fits = [order.qty, self.risk.headroom(order.broker_id, inst, order.strategy, state, order.side.sign) / unit]
         if intent.stop_distance:
             fits.append(self.user_settings.risk.risk_per_trade * state.scoped(order.broker_id).equity / ((intent.stop_distance + cost) * inst.contract_multiplier * intent.fx_rate))
         qty = self.engine.whole_if_short(order.broker_id, inst, -1 if order.side is Side.SELL else 1, inst.round_qty(min(fits)))

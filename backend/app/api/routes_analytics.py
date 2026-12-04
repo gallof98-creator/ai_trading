@@ -35,6 +35,21 @@ def drift(_: User = Depends(viewer), rt: TradingRuntime = Depends(get_runtime)) 
         return rt.analytics.drift()
 
 
+@router.get("/execution-quality")
+def execution_quality(days: int = Query(30, ge=1, le=3650), _: User = Depends(viewer), rt: TradingRuntime = Depends(get_runtime)) -> dict:
+    """Slippage of every executed order against the price it was sent on and the signal's price, and the latency from
+    sending to the first execution, by venue, account, asset class, entry or exit, and order type."""
+    from sqlalchemy import select
+
+    from ..analytics.execution_quality import report
+    from ..database.models import OrderRow
+
+    since = rt.clock() - timedelta(days=days)
+    with rt.db.session() as session:
+        orders = [p for (p,) in session.execute(select(OrderRow.payload).where(OrderRow.updated_at >= since))]
+    return {"days": days, **report(orders)}
+
+
 admin = require_role(Role.ADMIN)
 
 

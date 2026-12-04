@@ -64,7 +64,11 @@ class SecSource:
         frame["is_xbrl"] = frame["is_xbrl"].fillna(0).astype(int).astype(bool)
         frame["available_at"] = frame["ts"]
         frame["source"], frame["cik"], frame["ticker"], frame["received_at"] = self.name, cik10(cik), ticker.upper(), received
-        return frame.reset_index(drop=True)
+        frame = frame.reset_index(drop=True)
+        # The company's industry (Standard Industrial Classification), from the same answer: the free sector source.
+        frame.attrs["sic"] = str(body.get("sic") or "") or None
+        frame.attrs["sic_description"] = str(body.get("sicDescription") or "") or None
+        return frame
 
     async def facts(self, client: ApiClient, cik: str, ticker: str = "", accepted: pd.Series | None = None) -> pd.DataFrame:
         """Every XBRL fact the company has reported. `accepted` maps accession number -> acceptance time (from `filings`)."""
@@ -101,4 +105,8 @@ class SecSource:
         frame["duration_days"] = (frame["period_end"] - frame["period_start"]).dt.days
         frame["fiscal_year"] = pd.to_numeric(frame["fiscal_year"], errors="coerce").astype("Int64")
         frame["source"], frame["cik"], frame["ticker"], frame["received_at"] = self.name, cik10(cik), ticker.upper(), received
-        return frame.reset_index(drop=True)
+        frame = frame.reset_index(drop=True)
+        # The company's industry (Standard Industrial Classification), from the same answer: the free sector source.
+        frame.attrs["sic"] = str(body.get("sic") or "") or None
+        frame.attrs["sic_description"] = str(body.get("sicDescription") or "") or None
+        return frame

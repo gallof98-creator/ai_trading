@@ -36,6 +36,7 @@ export type RiskLimits = {
   risk_per_trade: number; max_daily_loss: number; max_drawdown: number; max_exposure_per_asset: number;
   max_exposure_per_strategy: number; max_exposure_per_broker: number; max_gross_leverage: number;
   max_concurrent_positions: number; max_margin_utilization: number; target_volatility: number | null; max_correlated_exposure: number; correlation_threshold: number;
+  max_sector_exposure?: number | null; max_beta_exposure?: number | null; max_risk_per_strategy?: number | null; beta_benchmarks?: string[];
   emergency_policy: "block_new_risk" | "cancel_open_orders" | "flatten_positions";
   est_spread_bps: number; est_slippage_bps: number; est_commission_bps: number; max_spread_bps: number; max_data_age_seconds: number;
   crypto_factor_cap: boolean; crypto_max_same_direction: number; crypto_max_total_risk: number;

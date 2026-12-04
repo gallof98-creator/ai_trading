@@ -84,6 +84,10 @@ class CompanyData:
             return None
         return inst if inst.asset_class is AssetClass.STOCK else None
 
+    def sic(self, ticker: str) -> str | None:
+        """The SEC industry code of a followed US stock, once its filing index has been read."""
+        return self.companies.get(ticker, {}).get("sic")
+
     def releases(self, ticker: str) -> list[pd.Timestamp]:
         return [pd.Timestamp(t) for t in self.companies.get(ticker, {}).get("releases", [])]
 
@@ -206,6 +210,8 @@ class CompanyData:
                 fetch = self.fetch_filings or (lambda cik, tk, ua: self._sec(lambda s, c: s.filings(c, cik, tk)))
                 filings = fetch(info["cik"], ticker, self._user_agent())
                 company["releases"] = [t.isoformat() for t in flt.releases_from_filings(filings)]
+                if filings.attrs.get("sic"):
+                    company["sic"], company["sic_description"] = filings.attrs["sic"], filings.attrs.get("sic_description")
                 company["filings_at"], company["error"] = now.isoformat(), None
                 filings_done += 1
                 periodic = filings[filings["form"].isin(["10-Q", "10-K", "10-Q/A", "10-K/A"])]

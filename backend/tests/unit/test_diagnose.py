@@ -85,3 +85,13 @@ def test_the_instrument_detail_prints_every_order_field_that_says_where_an_order
     assert "o0000777 client=dep9|x|close created=2026-11-26T19:06:00" in out and "reduce_only=True status=rejected strategy=bollinger_reversion" in out
     assert "bollinger_reversion qty=98718.6890721485" in out
     assert "Engine order counter (next id): 700; highest order id in the database: o0000777" in out
+
+
+def test_the_report_shows_execution_quality_and_whether_the_portfolio_factor_limits_are_on(monkeypatch, capsys):
+    eq = {"with_requested_price": 12, "without_measurement": 40, "groups": [
+        {"venue": "broker", "broker_id": "alpaca-paper", "asset_class": "stock", "kind": "entry", "type": "market",
+         "slippage_bps": {"n": 12, "mean": 3.0, "median": 2.5, "p90": 9.0, "worst": 15.0}, "latency_s": {"n": 12, "mean": 0.6, "median": 0.4, "p90": 1.2, "worst": 2.0}}]}
+    out = run(monkeypatch, capsys, {"/api/analytics/execution-quality": eq, "/api/settings": {"risk": {"max_sector_exposure": 0.3}}})
+    assert "12 executed orders measured (40 older without the data)" in out
+    assert "alpaca-paper stock entry market: 12 orders, slippage median 2.5 bps, p90 9.0 bps, latency median 0.4 s" in out
+    assert "portfolio-factor limits: max_sector_exposure 0.3" in out

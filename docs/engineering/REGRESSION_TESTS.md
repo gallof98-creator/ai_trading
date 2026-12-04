@@ -2,7 +2,7 @@
 
 ## How to run
 
-The suite has 528 test cases and takes about 15 minutes:
+The suite has 556 test cases and takes about 15 minutes:
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q -p no:warnings
@@ -54,5 +54,10 @@ git stash pop
 | Real-money orders always need approval | `test_real_money_orders_wait_for_approval_even_in_auto_mode` |
 | Every endpoint requires authentication; viewers cannot mutate | `tests/security/test_auth.py` |
 | Measurement (FX at close, R, costs, shadow exits) | `tests/unit/test_trade_measurement.py` |
+| Strategy lifecycle: transitions only on evidence, approved by an admin, live only for approved when enforced | `tests/integration/test_lifecycle.py` |
+| Session features are causal and shared by strategies and data hub | `tests/unit/test_session_features.py` |
+| ORB: never overnight, entries only in the window, only US stocks/ETFs intraday | `tests/unit/test_orb.py` |
+| Portfolio-factor limits (sector, beta, risk per strategy) off by default; when on, refuse and size down | `tests/unit/test_portfolio_factors.py`, `tests/integration/test_portfolio_factors_runtime.py` |
+| Each order keeps signal price, requested price and timings; old orders still load | `tests/integration/test_execution_quality.py` |
 
 The bug ↔ test map is in [BUG_HISTORY.md](BUG_HISTORY.md).

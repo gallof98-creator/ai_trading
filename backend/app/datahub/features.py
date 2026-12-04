@@ -19,6 +19,7 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 
+from ..market_data import session_features as ind
 from .lake import DataLake
 
 
@@ -78,16 +79,10 @@ def bars_intraday(bars: pd.DataFrame, session_tz: str = "UTC", rv_window: int = 
     out = pd.DataFrame(index=bars.index)
     for n in (1, 5, 15):
         out[f"ret_{n}"] = log_close.diff(n)
-    local = bars.index.tz_convert(session_tz)
-    session = pd.Series(local.date, index=bars.index)
-    typical = (bars["high"] + bars["low"] + bars["close"]) / 3
-    price = bars["vwap"].astype(float).fillna(typical) if "vwap" in bars.columns else typical
-    cum_pv, cum_v = (price * volume).groupby(session).cumsum(), volume.groupby(session).cumsum()
-    out["vwap_session"] = (cum_pv / cum_v.replace(0, np.nan))
+    # The same implementation the strategies use (market_data/session_features.py): research and trading cannot differ.
+    out["vwap_session"] = ind.session_vwap(bars, session_tz)
     out["vwap_dist"] = close / out["vwap_session"] - 1
-    time_of_day = pd.Series(local.hour * 60 + local.minute, index=bars.index)
-    usual = volume.groupby(time_of_day).transform(lambda v: v.shift(1).rolling(rvol_sessions, min_periods=min(5, rvol_sessions)).mean())
-    out["rvol_tod"] = volume / usual.replace(0, np.nan)
+    out["rvol_tod"] = ind.rvol_time_of_day(bars, session_tz, rvol_sessions, 5)
     out["rvol_roll"] = volume / volume.shift(1).rolling(rv_window, min_periods=rv_window).mean().replace(0, np.nan)
     squared = out["ret_1"] ** 2
     out["rv"] = np.sqrt(squared.rolling(rv_window, min_periods=rv_window).sum())

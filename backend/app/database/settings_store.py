@@ -54,6 +54,19 @@ class RiskLimits(BaseModel):
     # critical alert (either the market data or the fill is wrong), and a broker price is not used to book a close made
     # outside the platform (the last market price is used instead, and said so).
     max_price_deviation: float = Field(0.5, gt=0, le=10)
+    # Portfolio factors (integration plan 3.5), each off while null. Fractions of the equity of the account that trades.
+    # Sector: gross exposure of the positions in one sector (US stocks, from the SEC industry code) at most this much.
+    max_sector_exposure: float | None = Field(None, gt=0, le=10)
+    # Beta: net exposure to each benchmark (sum of notional x beta of the US stocks and ETFs held) at most this much in
+    # either direction. A stock or ETF whose beta cannot be estimated yet counts with `beta_default`.
+    max_beta_exposure: float | None = Field(None, gt=0, le=10)
+    beta_benchmarks: list[str] = Field(default_factory=lambda: ["ETF:SPY", "ETF:QQQ"], max_length=5)
+    beta_lookback_days: int = Field(250, ge=20, le=2000)
+    beta_min_days: int = Field(60, ge=10, le=2000)
+    beta_default: float = Field(1.0, ge=0, le=5)
+    # Risk budget per strategy: the risk to the stops of all the strategy's positions together at most this much (a
+    # position whose stop is unknown counts for risk_per_trade). New positions are sized down to fit, or refused.
+    max_risk_per_strategy: float | None = Field(None, gt=0, le=1)
     # block_new_risk: reject risk-increasing orders only (default, never liquidates)
     # cancel_open_orders: additionally cancel working orders
     # flatten_positions: additionally close positions - must be chosen explicitly by an admin

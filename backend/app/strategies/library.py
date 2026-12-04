@@ -1,4 +1,4 @@
-"""The built-in strategy library (16 strategies in 5 families)."""
+"""The built-in strategy library (strategies in 6 families, including the experimental opening range breakout)."""
 from __future__ import annotations
 
 import numpy as np
@@ -332,3 +332,72 @@ class MultiTimeframeTrendFilter(Strategy):
         trend = sign(ind.ema(htf.close, p.filter_fast) - ind.ema(htf.close, p.filter_slow)).rename("trend").to_frame()
         aligned = align_higher_timeframe(df[["close"]], trend, tf, p.filter_timeframe, prefix="htf_")["htf_trend"]
         return base.where(base == aligned, 0)
+
+
+# ------------------------------------------------------------------ session (integration plan 3.3)
+@register
+class OpeningRangeBreakout(Strategy):
+    """EXPERIMENTAL family (integration plan 3.3): a hypothesis to test, not a validated strategy."""
+
+    name, category = "opening_range_breakout", "breakout"
+    asset_classes = ("stock", "etf")
+    description = ("US stocks, intraday bars, regular session: after the first `range_minutes` of the session, the first close "
+                   "beyond the opening range high (long) or low (short) opens a position, within `entry_until_minutes` of the "
+                   "open; optional confirmations (price on the right side of the session VWAP, relative volume for the time of "
+                   "day, EMA trend); stop on the other side of the range or in ATRs; every position is closed before the session "
+                   "ends.")
+
+    SESSION_TZ, SESSION_OPEN, SESSION_MINUTES = "America/New_York", "09:30", 390
+
+    class Params(StrategyParams):
+        range_minutes: int = Field(15, ge=1, le=120, description="Opening range window: 5, 15 and 30 minutes are the configurations to compare")
+        entry_until_minutes: int = Field(120, ge=1, le=390, description="No new entry later than this after the open")
+        flat_before_close_minutes: int = Field(5, ge=1, le=120, description="Positions are closed this long before the session ends")
+        confirm_vwap: bool = Field(False, description="Long only above the session VWAP, short only below")
+        min_rvol: float = Field(0.0, ge=0, le=20, description="Minimum relative volume for the time of day (0 = no condition)")
+        ema_period: int = Field(0, ge=0, le=500, description="Long only above this EMA, short only below (0 = no condition)")
+        stop_mode: str = Field("range", pattern="^(range|atr)$", description="range: stop on the other side of the opening range; atr: stop_atr x ATR")
+        take_profit_r: float | None = Field(2.0, gt=0, le=20, description="range mode: take profit in multiples of the stop distance; null = none")
+
+    def warmup(self) -> int:
+        return 50  # the range resets every session; ATR and the EMA need a few bars, relative volume its own earlier sessions
+
+    def _features(self, df: pd.DataFrame) -> pd.DataFrame:
+        p = self.params
+        orr = ind.opening_range(df, p.range_minutes, self.SESSION_TZ, self.SESSION_OPEN)
+        orr["vwap"] = ind.session_vwap(df, self.SESSION_TZ)
+        orr["rvol"] = ind.rvol_time_of_day(df, self.SESSION_TZ) if p.min_rvol > 0 else np.nan
+        orr["ema"] = ind.ema(df.close, p.ema_period) if p.ema_period else np.nan
+        return orr
+
+    def target(self, df):
+        p, c = self.params, df.close
+        f = self._features(df)
+        since = f["minutes_since_open"]
+        window = (since <= p.entry_until_minutes) & f["or_high"].notna()
+        ok_long, ok_short = window.copy(), window.copy()
+        if p.confirm_vwap:
+            ok_long &= c > f["vwap"]
+            ok_short &= c < f["vwap"]
+        if p.min_rvol > 0:
+            ok_long &= f["rvol"] >= p.min_rvol
+            ok_short &= f["rvol"] >= p.min_rvol
+        if p.ema_period:
+            ok_long &= c > f["ema"]
+            ok_short &= c < f["ema"]
+        # Flat at the end of the session and outside it (before the window has closed, after hours): one position per
+        # session at most, never carried overnight. A stopped-out position is not re-entered: the target stays until the end.
+        flat = (since >= self.SESSION_MINUTES - p.flat_before_close_minutes) | f["or_high"].isna()
+        return ind.latch(ok_long & (c > f["or_high"]), flat, ok_short & (c < f["or_low"]), flat)
+
+    def generate(self, df: pd.DataFrame) -> pd.DataFrame:
+        out = super().generate(df)
+        p = self.params
+        if p.stop_mode == "range":
+            f = self._features(df)
+            long_d, short_d = df.close - f["or_low"], f["or_high"] - df.close
+            floor = 0.1 * out["atr"]  # never a stop closer than a tenth of an ATR (a close right on the range edge)
+            dist = pd.Series(np.where(out["target"] < 0, short_d, long_d), index=df.index).clip(lower=floor)
+            out["stop_distance"] = dist
+            out["take_profit_distance"] = dist * p.take_profit_r if p.take_profit_r else np.nan
+        return out

@@ -154,6 +154,25 @@ class RiskEngine:
                 if total > limits.crypto_max_total_risk * eq * (1 + 1e-6):
                     reasons.append(f"crypto factor: risk to the stops of all crypto positions {total / eq:.2%} would exceed {limits.crypto_max_total_risk:.2%}")
 
+            # Portfolio factors (each off while its limit is null).
+            if limits.max_sector_exposure is not None and (sector := state.sectors.get(inst.id)):
+                in_sector = sum(abs(e.signed_notional) for e in state.exposures if state.sectors.get(e.instrument_id) == sector)
+                over(in_sector + added, limits.max_sector_exposure, f"exposure in sector {sector}")
+            if limits.max_beta_exposure is not None:
+                for bench in limits.beta_benchmarks:
+                    b = self.beta_of(state, inst.id, inst.asset_class.value, bench, limits.beta_default)
+                    if b is None:
+                        continue
+                    before = self.beta_exposure(state, bench, limits.beta_default)
+                    moved = before + delta * b
+                    if abs(moved) > abs(before) and abs(moved) > limits.max_beta_exposure * eq * (1 + 1e-6):
+                        reasons.append(f"beta-weighted exposure to {bench} {moved / eq:+.2%} would exceed {limits.max_beta_exposure:.2%}")
+            if limits.max_risk_per_strategy is not None:
+                total = self.strategy_risk(state, strat, limits.risk_per_trade) + (intent.loss_at_stop or 0.0)
+                if total > limits.max_risk_per_strategy * eq * (1 + 1e-6):
+                    reasons.append(f"risk budget of strategy {strat}: risk to the stops {total / eq:.2%} would exceed "
+                                   f"{limits.max_risk_per_strategy:.2%}")
+
             # A remainder worth no more than dust (coins below the smallest order, left by fees in kind) is not a position:
             # it must not take one of the slots (the 3 December report: 33 "positions" for a limit of 30).
             open_positions = {(e.broker_id, e.instrument_id) for e in state.exposures if abs(e.signed_notional) > limits.dust_max_value}
@@ -177,9 +196,10 @@ class RiskEngine:
                        side=order.side.value, qty=order.qty, reasons=reasons)
         return RiskDecision(not reasons, reasons, risk_increasing=True)
 
-    def headroom(self, broker_id: str, instrument, strategy: str | None, state: PortfolioState) -> float:
+    def headroom(self, broker_id: str, instrument, strategy: str | None, state: PortfolioState, direction: int = 0) -> float:
         """Largest additional notional (base currency) a new position in `instrument` may add without
-        breaching any exposure limit. Used by position sizing; `evaluate` remains the final gate."""
+        breaching any exposure limit. Used by position sizing; `evaluate` remains the final gate. `direction` (+1 long,
+        -1 short, 0 unknown) is needed for the beta limit, which is skipped without it."""
         state = state.scoped(broker_id)
         limits, eq = self._limits(), state.equity
         if eq <= 0:
@@ -191,7 +211,50 @@ class RiskEngine:
             limits.max_gross_leverage * eq - state.gross_exposure,
             (limits.max_margin_utilization * eq - state.margin_used) / instrument.margin_rate,
         ]
+        if limits.max_sector_exposure is not None and (sector := state.sectors.get(instrument.id)):
+            room.append(limits.max_sector_exposure * eq - sum(abs(e.signed_notional) for e in state.exposures
+                                                             if state.sectors.get(e.instrument_id) == sector))
+        if limits.max_beta_exposure is not None and direction:
+            for bench in limits.beta_benchmarks:
+                b = self.beta_of(state, instrument.id, instrument.asset_class.value, bench, limits.beta_default)
+                if not b:
+                    continue
+                net = self.beta_exposure(state, bench, limits.beta_default)
+                same_way = net * direction * b >= 0
+                room.append((limits.max_beta_exposure * eq + (-abs(net) if same_way else abs(net))) / abs(b))
         return max(0.0, min(room)) * (1 - 1e-6)
+
+    @staticmethod
+    def beta_of(state: PortfolioState, instrument_id: str, asset_class: str, bench: str, default: float) -> float | None:
+        """Beta of a US stock or ETF to `bench` (the default while it cannot be estimated); None for other asset classes."""
+        if asset_class not in ("stock", "etf"):
+            return None
+        if instrument_id == bench:
+            return 1.0
+        return state.betas.get(instrument_id, {}).get(bench, default)
+
+    def beta_exposure(self, state: PortfolioState, bench: str, default: float) -> float:
+        """Net beta-weighted exposure to `bench` (base currency): sum of notional x beta."""
+        total = 0.0
+        for e in state.exposures:
+            b = self.beta_of(state, e.instrument_id, e.asset_class, bench, default)
+            if b is not None:
+                total += e.signed_notional * b
+        return total
+
+    @staticmethod
+    def strategy_risk(state: PortfolioState, strategy: str | None, risk_per_trade: float) -> float:
+        """Risk to the stops of a strategy's positions (base currency); an unknown stop counts for risk_per_trade."""
+        return sum(e.risk if e.risk is not None else risk_per_trade * state.equity for e in state.exposures
+                   if e.strategy == strategy and e.signed_notional)
+
+    def strategy_risk_room(self, broker_id: str, strategy: str | None, state: PortfolioState) -> float | None:
+        """Base-currency risk a new position of `strategy` may still take under its risk budget; None when the budget is off."""
+        limits = self._limits()
+        if limits.max_risk_per_strategy is None:
+            return None
+        state = state.scoped(broker_id)
+        return max(0.0, limits.max_risk_per_strategy * state.equity - self.strategy_risk(state, strategy, limits.risk_per_trade))
 
     @staticmethod
     def crypto_risk(state: PortfolioState, risk_per_trade: float) -> float:

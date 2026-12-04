@@ -93,6 +93,9 @@ class PortfolioEngine:
         self.slices: dict[Key, Slice] = {}
         self.trades: list[ClosedTrade] = []
         self.prices: dict[str, float] = {}
+        # Portfolio factors for the risk engine, set by the runtime (empty in backtests: those limits then have nothing to act on).
+        self.sectors: dict[str, str] = {}
+        self.betas: dict[str, dict[str, float]] = {}
         self.equity_curve: list[tuple[datetime, float]] = []
         self.exposure_curve: list[bool] = []
         self.day_start_equity: float | None = None
@@ -297,7 +300,8 @@ class PortfolioEngine:
         return PortfolioState(ts=ts, equity=equity, day_start_equity=self.day_start_equity or equity, peak_equity=self.peak_equity or equity,
                               exposures=self.exposures(ts), correlations=self.correlations(), reconciled=self.reconciled,
                               valuation_problems=dict(self.valuation_problems),
-                              account_equity={b["broker_id"]: b["equity_base"] for b in balances})
+                              account_equity={b["broker_id"]: b["equity_base"] for b in balances},
+                              sectors=self.sectors, betas=self.betas)
 
     def revalue(self, ts: datetime) -> PortfolioState:
         """Record an equity observation and roll the daily / peak reference levels."""

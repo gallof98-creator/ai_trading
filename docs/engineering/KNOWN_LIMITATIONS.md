@@ -36,6 +36,18 @@ These are accepted or not yet fixed. Each states its consequence and whether a f
 - The count of refused closes (P1-1) is kept in memory. A restart starts it over.
 - The persisted state keeps the last 5,000 trades in the runtime blob. The `fills` table keeps all fills.
 
+- Execution quality (requested price, signal price, send and first-fill times) is recorded only on orders from 4 December
+  2026. The send time is the platform's wall clock when the order leaves; the first-fill time is the broker's fill
+  timestamp, so the latency includes any clock difference between the two.
+
+## Portfolio factors
+
+- Sectors come from the SEC industry code (SIC), US stocks only, mapped to broad sectors by an approximate table
+  (`risk/factors.py`). ETFs, crypto and non-US stocks have no sector and are not counted by the sector limit.
+- Betas need stored daily bars of the stock and of each benchmark (ETF:SPY, ETF:QQQ). Without them the stock counts with
+  `beta_default` (1.0), and the Autopilot report says which benchmark has no bars.
+- Backtests and the validation do not apply the portfolio-factor limits (they judge one setup at a time).
+
 ## Corporate actions
 
 - Stock splits are recognised from the broker's position (whole ratio on the quantity and the average price), not from

@@ -4,6 +4,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+# Session and volume features (integration plan 3.2) live in a neutral module that the research data hub can use as well
+# (it may not import the trading side): one implementation for research and trading.
+from ..market_data.session_features import breakout_strength, opening_range, range_width_atr, rvol_time_of_day, session_vwap  # noqa: F401
+
 
 def sma(s: pd.Series, n: int) -> pd.Series:
     return s.rolling(n, min_periods=n).mean()
@@ -102,3 +106,4 @@ def latch(entry_long, exit_long, entry_short, exit_short) -> np.ndarray:
                 state = -1
         out[i] = state
     return out
+

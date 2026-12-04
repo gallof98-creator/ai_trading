@@ -13,6 +13,26 @@ NAMES = [s["name"] for s in list_strategies()]
 DATA = synthetic_bars("1h", 1500, seed=11).bars
 
 
+def session_minutes(days=6, seed=5):
+    """Regular US sessions of 1-minute bars (09:30-16:00 New York): what a session strategy needs to trade at all."""
+    rng = np.random.default_rng(seed)
+    frames = []
+    for d in pd.bdate_range("2026-11-02", periods=days):
+        idx = pd.date_range(pd.Timestamp(f"{d.date()} 09:30", tz="America/New_York"), periods=390, freq="1min").tz_convert("UTC")
+        close = 100 + np.cumsum(rng.normal(0, 0.08, 390))
+        frames.append(pd.DataFrame({"open": np.r_[close[0], close[:-1]], "high": close + 0.05, "low": close - 0.05, "close": close,
+                                    "volume": rng.integers(100, 1000, 390).astype(float)}, index=idx))
+    return pd.concat(frames)
+
+
+MINUTES = session_minutes()
+
+
+def data_for(name):
+    """Session strategies are tested on regular-session minute bars; every other strategy on the hourly series."""
+    return MINUTES if name == "opening_range_breakout" else DATA
+
+
 def frame(close, high=None, low=None, volume=None):
     close = pd.Series(close, dtype=float, index=pd.date_range("2024-01-01", periods=len(close), freq="1h", tz="UTC"))
     return pd.DataFrame({"open": close.shift(1).fillna(close.iloc[0]), "high": close + 0.5 if high is None else high,
@@ -81,7 +101,7 @@ def test_latch_state_machine():
 def test_library_contains_the_specified_strategies():
     expected = {"ema_crossover", "sma_crossover", "macd", "adx_trend", "rsi_momentum", "rate_of_change", "momentum_breakout",
                 "bollinger_reversion", "rsi_reversion", "zscore_reversion", "atr_breakout", "volatility_expansion",
-                "volatility_contraction", "donchian_breakout", "support_resistance_breakout", "volume_breakout"}
+                "volatility_contraction", "donchian_breakout", "support_resistance_breakout", "volume_breakout", "opening_range_breakout"}
     assert set(NAMES) == expected | {"mtf_trend_filter"}
     assert {s["category"] for s in list_strategies()} == {"trend", "momentum", "mean_reversion", "volatility", "breakout", "multi_timeframe"}
     assert all(s["description"] and s["versions"] == ["1.0.0"] and "properties" in s["params_schema"] for s in list_strategies())
@@ -155,21 +175,23 @@ def test_no_position_without_a_stop_distance():
 def test_signals_do_not_change_when_future_bars_are_removed(name):
     """A signal at bar t computed on bars[:t+1] must equal the signal at t computed on the full history."""
     strategy = create_strategy(name, {"trailing_atr": 3.0})
-    full = strategy.generate(DATA)
+    data = data_for(name)
+    full = strategy.generate(data)
     assert set(full.target.unique()) <= {-1, 0, 1}
     assert full.target.abs().sum() > 0, "strategy never trades on the test data"
-    for cut in (400, 777, 1203, 1499):
-        part = strategy.generate(DATA.iloc[:cut])
+    for cut in (400, 777, 1203, 1499, len(data) - 7):
+        part = strategy.generate(data.iloc[:cut])
         pd.testing.assert_frame_equal(part, full.iloc[:cut], check_exact=False, rtol=1e-9)
 
 
 @pytest.mark.parametrize("name", NAMES)
 def test_signals_do_not_react_to_future_price_changes(name):
     strategy = create_strategy(name)
-    tampered = DATA.copy()
+    data = data_for(name)
+    tampered = data.copy()
     tampered.iloc[900:, :4] *= 3.0
     tampered.iloc[900:, 4] *= 10
-    pd.testing.assert_frame_equal(strategy.generate(DATA).iloc[:900], strategy.generate(tampered).iloc[:900])
+    pd.testing.assert_frame_equal(strategy.generate(data).iloc[:900], strategy.generate(tampered).iloc[:900])
 
 
 def test_signal_engine_emits_at_bar_close_without_invented_confidence():

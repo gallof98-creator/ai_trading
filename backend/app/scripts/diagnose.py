@@ -251,6 +251,22 @@ def main() -> None:
         if sh.get("manual_trades"):
             notes.append(f"shadow exits: {sh.get('status')}; your exits total R {sh.get('actual_total_r')}, system's {sh.get('shadow_total_r')}")
 
+    # ---- execution quality (orders sent from 4 December 2026 on carry their requested price and timings)
+    eq = get("/api/analytics/execution-quality?days=30") or {}
+    if eq.get("with_requested_price"):
+        notes.append(f"execution quality, last 30 days: {eq['with_requested_price']} executed orders measured "
+                     f"({eq.get('without_measurement', 0)} older without the data)")
+        for g in eq.get("groups", []):
+            sl, lat = g.get("slippage_bps") or {}, g.get("latency_s") or {}
+            if sl:
+                notes.append(f"  {g.get('venue')} {g.get('broker_id')} {g.get('asset_class')} {g.get('kind')} {g.get('type')}: {sl['n']} orders, "
+                             f"slippage median {sl['median']:.1f} bps, p90 {sl['p90']:.1f} bps"
+                             + (f", latency median {lat['median']:.1f} s, p90 {lat['p90']:.1f} s" if lat else ""))
+
+    # ---- portfolio-factor limits (off unless set)
+    factors = {k: risk_cfg.get(k) for k in ("max_sector_exposure", "max_beta_exposure", "max_risk_per_strategy") if risk_cfg.get(k) is not None}
+    notes.append("portfolio-factor limits: " + (", ".join(f"{k} {v}" for k, v in factors.items()) if factors else "off"))
+
     print("=" * 80)
     print(f"QUANT AI TRADER health report {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC  (version {(health or {}).get('version')})")
     print("=" * 80)

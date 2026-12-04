@@ -65,7 +65,9 @@ function Risk({ user }: { user: User }) {
             {[["Risk per trade", pct(limits.risk_per_trade)], ["Max daily loss", pct(limits.max_daily_loss)], ["Max drawdown", pct(limits.max_drawdown)],
               ["Per asset", pct(limits.max_exposure_per_asset, 0)], ["Per strategy", pct(limits.max_exposure_per_strategy, 0)], ["Per broker", pct(limits.max_exposure_per_broker, 0)],
               ["Gross leverage", `${limits.max_gross_leverage}×`], ["Margin utilisation", pct(limits.max_margin_utilization, 0)], ["Concurrent positions", limits.max_concurrent_positions],
-              ["Correlated exposure", `${pct(limits.max_correlated_exposure, 0)} above ρ ${limits.correlation_threshold}`], ["Volatility target", limits.target_volatility ? pct(limits.target_volatility, 0) : "off"]]
+              ["Correlated exposure", `${pct(limits.max_correlated_exposure, 0)} above ρ ${limits.correlation_threshold}`], ["Volatility target", limits.target_volatility ? pct(limits.target_volatility, 0) : "off"],
+              ["Per sector", limits.max_sector_exposure ? pct(limits.max_sector_exposure, 0) : "off"], ["Net beta", limits.max_beta_exposure ? pct(limits.max_beta_exposure, 0) : "off"],
+              ["Risk per strategy", limits.max_risk_per_strategy ? pct(limits.max_risk_per_strategy) : "off"]]
               .map(([k, v]) => <div key={String(k)} className="contents"><dt className="text-dim">{k}</dt><dd>{v}</dd></div>)}
           </dl>
         </Panel>

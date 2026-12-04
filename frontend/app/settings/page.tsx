@@ -85,6 +85,14 @@ function TradingSettings({ readOnly }: { readOnly: boolean }) {
               <input type="number" step="any" min="0" value={s.risk.target_volatility === null ? "" : +(s.risk.target_volatility * 100).toFixed(6)}
                 onChange={(e) => setRisk("target_volatility", e.target.value === "" ? null : Number(e.target.value) / 100)} />
             </Field>
+            {([["max_sector_exposure", "Max exposure in one sector, from the SEC industry code (%, blank = off)"],
+               ["max_beta_exposure", `Max net beta-weighted exposure to ${(s.risk.beta_benchmarks ?? ["ETF:SPY", "ETF:QQQ"]).join(" and ")} (%, blank = off)`],
+               ["max_risk_per_strategy", "Risk budget per strategy: max risk to the stops of all its positions (%, blank = off)"]] as [keyof RiskLimits, string][]).map(([k, label]) => (
+              <Field key={k} label={label}>
+                <input type="number" step="any" min="0" value={s.risk[k] === null || s.risk[k] === undefined ? "" : +((s.risk[k] as number) * 100).toFixed(6)}
+                  onChange={(e) => setRisk(k, e.target.value === "" ? null : Number(e.target.value) / 100)} />
+              </Field>
+            ))}
             <Field label="Emergency policy when a limit is breached" className="sm:col-span-2">
               <select value={s.risk.emergency_policy} onChange={(e) => setRisk("emergency_policy", e.target.value)}>
                 <option value="block_new_risk">Block new risk-increasing orders (never liquidates)</option>

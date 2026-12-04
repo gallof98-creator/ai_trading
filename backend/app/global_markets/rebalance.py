@@ -89,7 +89,7 @@ def propose(rt, session: Session, spec: StrategySpec, broker_id: str, actor: str
             cost = rt.cost_per_unit(inst, price)
             # Loss at the stop including estimated costs must fit the risk-per-trade budget.
             caps = {"target weight": wanted_value, "risk per trade at the stop": limits.risk_per_trade * equity * price / (price * spec.stop_pct + cost),
-                    "exposure limits": rt.risk.headroom(broker_id, inst, name, state)}
+                    "exposure limits": rt.risk.headroom(broker_id, inst, name, state, 1)}
             binding = min(caps, key=caps.get)
             qty = inst.round_qty(caps[binding] / (price * inst.contract_multiplier * fx))
             if qty <= 0 or qty < inst.min_qty:

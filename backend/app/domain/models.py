@@ -5,6 +5,8 @@ import uuid
 from datetime import datetime, timezone
 from enum import StrEnum
 
+from typing import ClassVar
+
 from pydantic import BaseModel, Field
 
 
@@ -169,6 +171,15 @@ class Order(BaseModel):
     reason: str | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+    # Execution quality (integration plan 3.4), None on orders recorded before these existed: the price the strategy's
+    # signal saw, the reference price the order was sized and sent on, when it was sent to the broker (wall clock) and
+    # when its first execution came back.
+    signal_price: float | None = None
+    requested_price: float | None = None
+    submitted_at: datetime | None = None
+    first_fill_at: datetime | None = None
+
+    EXECUTION_FIELDS: ClassVar[tuple[str, ...]] = ("signal_price", "requested_price", "submitted_at", "first_fill_at")
 
     def model_post_init(self, _ctx) -> None:
         if not self.client_order_id:

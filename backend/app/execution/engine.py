@@ -184,6 +184,11 @@ class TradingEngine:
         return self.fx.quote(currency, self.base, ts).rate
 
     def _record(self, order: Order) -> Order:
+        prev = self.orders.get(order.id)
+        if prev is not None:  # an adapter may rebuild the order from the broker's answer: what only the platform knows is kept
+            carry = {f: getattr(prev, f) for f in Order.EXECUTION_FIELDS if getattr(order, f) is None and getattr(prev, f) is not None}
+            if carry:
+                order = order.model_copy(update=carry)
         self.orders[order.id] = order
         if order.is_open:
             self._open[order.id] = order
@@ -317,7 +322,9 @@ class TradingEngine:
                                    f"{fill.side.value} {fill.qty:g} {fill.instrument_id} at {fill.price:g} at {fill.broker_id}")
                 continue
             order = adapter.get_order_status(known)
-            self._record(order)
+            if known.first_fill_at is None and order.first_fill_at is None:
+                order = order.model_copy(update={"first_fill_at": fill.ts})
+            order = self._record(order)
             self._apply_fill(fill, order)
         # Orders the venue closed without a fill (e.g. reduce-only with nothing left, margin rejection).
         for o in [o for o in self.open_orders() if o.broker_id == adapter.broker_id]:
@@ -767,11 +774,11 @@ class TradingEngine:
             # crypto factor cap, never more than the crypto risk still free.
             account_equity = state.scoped(dep.broker_id).equity
             risk_fraction = limits.risk_per_trade
-            room = self.risk.crypto_risk_room(dep.broker_id, inst, state)
-            if room is not None and account_equity > 0:
-                risk_fraction = min(risk_fraction, room / account_equity)
+            for room in (self.risk.crypto_risk_room(dep.broker_id, inst, state), self.risk.strategy_risk_room(dep.broker_id, dep.strategy.name, state)):
+                if room is not None and account_equity > 0:
+                    risk_fraction = min(risk_fraction, room / account_equity)
             qty = position_size(account_equity, risk_fraction, signal.stop_distance or 0.0, signal.price, inst, fx_rate,
-                                max_notional=self.risk.headroom(dep.broker_id, inst, dep.strategy.name, state),
+                                max_notional=self.risk.headroom(dep.broker_id, inst, dep.strategy.name, state, -1 if target < 0 else 1),
                                 realized_vol=self._realized_vol(inst.id), target_vol=limits.target_volatility, cost_per_unit=cost)
             qty = self.whole_if_short(dep.broker_id, inst, -1 if target < 0 else 1, qty)
             if qty <= 0:
@@ -818,6 +825,9 @@ class TradingEngine:
                pending_close: bool = False) -> Order:
         if order.client_order_id in self._client_ids:  # the same signal was already acted on
             return self._acted_on(order)
+        if order.requested_price is None:
+            order = order.model_copy(update={"requested_price": order.limit_price if order.type is OrderType.LIMIT else intent.price,
+                                             "signal_price": (self._rationale or {}).get("signal_price", order.signal_price)})
         blocked = None if order.reduce_only else self._entry_block(order)
         if not order.reduce_only and (order.broker_id, order.instrument_id) in self.unconfirmed_instruments():
             blocked = "an earlier order on this instrument may have reached the broker without an answer; no new entry until it is found or ruled out"
@@ -864,6 +874,8 @@ class TradingEngine:
         if approval is None:
             raise KeyError(f"No pending approval {approval_id}")
         order = approval.order.model_copy(update={"status": OrderStatus.NEW, "created_at": ts, "updated_at": ts})
+        if order.type is OrderType.MARKET:  # sent on the price of the moment it was approved (refreshed by the runtime)
+            order = order.model_copy(update={"requested_price": approval.intent.price})
         if approve and approval.expires_at is not None and ts > approval.expires_at:
             return self._record(order.model_copy(update={"status": OrderStatus.CANCELLED, "reason": f"{order.reason} | proposal expired before it was approved"}))
         if not approve:
@@ -964,6 +976,9 @@ class TradingEngine:
             if covered is not None and covered < order.qty - 1e-12:
                 order = order.model_copy(update={"qty": covered, "reason": f"{order.reason or ''} | reduced to the {covered:g} held at the broker".strip(" |")})
                 self._record(order)
+        if order.submitted_at is None:
+            order = order.model_copy(update={"submitted_at": self._wall_clock() if self._wall_clock else ts})
+            self._record(order)
         to_send = self._for_broker(order, adapter)
         last_error = ""
         for attempt in range(self.retry.max_attempts):

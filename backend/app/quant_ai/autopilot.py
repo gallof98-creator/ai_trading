@@ -117,6 +117,22 @@ class Autopilot:
         if level != "info":
             log.warning("autopilot", step=step, text=text)
 
+    def _suits(self, strategy: str, instrument_id: str, timeframe: str) -> bool:
+        """A strategy is validated only where it means something: on its asset classes (an opening range has no meaning
+        on a market that never opens), and a session strategy on intraday bars only."""
+        from ..market_data.timeframes import tf_delta
+        from ..strategies.registry import get_strategy_class
+
+        try:
+            cls = get_strategy_class(strategy)
+            inst = self.rt.registry.get(instrument_id)
+        except Exception as exc:  # unknown strategy or instrument: not validated, and said why in the log
+            log.warning("autopilot_setup_unknown", strategy=strategy, instrument_id=instrument_id, error=type(exc).__name__)
+            return False
+        if cls.asset_classes is not None and inst.asset_class.value not in cls.asset_classes:
+            return False
+        return not (getattr(cls, "SESSION_MINUTES", None) and tf_delta(timeframe) >= pd.Timedelta(days=1))
+
     def shorts_for(self, instrument_id: str) -> bool:
         """Whether setups on this instrument are validated with short sales: the user allows shorts AND the account the
         Autopilot trades can open one in it (no crypto shorts at Alpaca). A setup is validated the way it will be traded."""
@@ -471,7 +487,7 @@ class Autopilot:
                             or (cfg.exploration and ((v.get("out_of_sample") or {}).get("total_return") or 0) > 0)}
             stored = {(c["instrument_id"], c["timeframe"]) for c in self.rt.store.coverage(session) if c["kind"] != "simulated"}
         todo = [(s, i, tf) for i in candidates for tf in cfg.timeframes for s in cfg.strategies
-                if (i, tf) in stored and (i, tf) not in downloading and known.get((s, i, tf)) in (None, "expired")]
+                if (i, tf) in stored and (i, tf) not in downloading and known.get((s, i, tf)) in (None, "expired") and self._suits(s, i, tf)]
         # Breadth first: every candidate gets a first test before any gets a second one, and daily data (complete, quick to
         # test) goes before minute data. Depth first, a large universe would spend days on its first few instruments.
         rank = {iid: k for k, iid in enumerate(candidates)}
@@ -550,6 +566,11 @@ class Autopilot:
         held = [k[1] for k, s in rt.portfolio.slices.items() if s.qty]
         ids = list(dict.fromkeys([*held, *result.get("_candidates", []), *rt.live.subscribed]))
         sec, news = rt.company.refresh_sec(ids, now), rt.company.refresh_news(ids, now)
+        try:
+            factors = rt.factors_refresh(ids)
+        except Exception as exc:  # the factor limits keep their last values; trading goes on
+            factors = {"factor_error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+            self._note("company", f"portfolio factors: {factors['factor_error']}", "warning")
         for name, part in (("SEC", sec), ("news", news)):
             if part.get("error"):
                 self._note("company", f"{name}: {part['error']}", "warning")
@@ -557,7 +578,8 @@ class Autopilot:
         # Flat, so the panel can show it on one line.
         return {"stocks_with_results_dates": status["with_earnings_dates"], "stocks_with_fundamentals": status["with_fundamentals"],
                 "sec_refreshed_now": sec.get("filings_refreshed", 0), "sec": sec.get("error") or sec.get("skipped") or "ok",
-                "new_news_items": news.get("new_items", 0), "news": news.get("error") or news.get("skipped") or "ok", "detail": {"sec": sec, "news": news}}
+                "new_news_items": news.get("new_items", 0), "news": news.get("error") or news.get("skipped") or "ok",
+                "detail": {"sec": sec, "news": news, "factors": factors}}
 
     def _analytics(self, _: dict) -> dict:
         """Measurement only: older trades get what they lack (once), and the shadow exits of manual closes move on."""
