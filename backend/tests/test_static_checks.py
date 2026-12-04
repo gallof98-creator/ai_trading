@@ -27,3 +27,21 @@ def test_the_application_code_passes_the_static_checks():
         cmd = [sys.executable, "-m", "ruff"]
     result = subprocess.run([*cmd, "check", "app", *RULES, "--output-format", "concise"], cwd=BACKEND, capture_output=True, text=True, timeout=300)
     assert result.returncode == 0, "static checks failed:\n" + result.stdout[-4000:] + result.stderr[-1000:]
+
+
+def test_the_installed_dependencies_match_the_pins():
+    """The container installs requirements.txt; tests run on the local environment. A package that differs between them
+    is untested code in production: opentelemetry-api 1.46, pulled in unpinned by anthropic, broke every request of the
+    API on the user's system while the tests passed on 1.45 (4 December)."""
+    import importlib.metadata as md
+    from pathlib import Path
+
+    pins = {}
+    for line in (Path(__file__).resolve().parents[1] / "requirements.txt").read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if "==" in line:
+            name, version = line.split("==", 1)
+            pins[name.strip().lower()] = version.strip()
+    assert "opentelemetry-api" in pins
+    wrong = {name: (want, md.version(name)) for name, want in pins.items() if md.version(name) != want}
+    assert not wrong, f"installed versions differ from requirements.txt: {wrong}"

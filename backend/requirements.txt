@@ -7,6 +7,11 @@ duckdb==2.0.0
 fastapi==0.162.5
 httpx==0.28.1
 anthropic==2.17.0
+# Dependencies of anthropic, pinned: opentelemetry-api 1.46 changed a function FastAPI 0.162's telemetry calls, and every
+# request (the health check included) failed with it (4 December). Test: test_the_installed_dependencies_match_the_pins.
+httpx2==2.18.0
+jiter==0.19.0
+opentelemetry-api==1.45.2
 ib_async==2.1.0
 joblib==1.6.0
 numpy==2.5.4
