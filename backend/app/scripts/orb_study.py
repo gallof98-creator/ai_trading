@@ -1,6 +1,6 @@
 """Opening Range Breakout study on the platform's own stored US stock bars (integration plan 3.3). Read-only.
 
-    docker compose exec api python -m app.scripts.orb_study [--max-instruments 20] [--workers 2]
+    docker compose exec api python -m app.scripts.orb_study [--max-instruments 20] [--workers 2] [--days 365]
 
 The experimental opening_range_breakout family goes through the platform's own validation (walk-forward, criteria,
 stress test) for every configuration the plan asks to compare: opening range of 5, 15 and 30 minutes, without
@@ -21,6 +21,18 @@ CONFIRMATIONS = {"none": {}, "vwap": {"confirm_vwap": True}, "rvol": {"min_rvol"
 RANGES = (5, 15, 30)
 STUDY_TF = "5m"
 BAR_MINUTES = {"1m": 1, "5m": 5, "15m": 15}
+STORED_MINUTES_PER_DAY = 24 * 60  # an upper bound on what a stored day can hold (Alpaca's minute bars include extended hours)
+
+
+def recent_bars(session, store, instrument_id: str, timeframe: str, days: int):
+    """The most recent `days` calendar days of a stored series, read through the index. The backtest loader is not used:
+    it refuses long minute histories (more than 30,000 bars per run), and the study needs only the recent ones."""
+    import pandas as pd
+
+    ds = store.load(session, instrument_id, timeframe, last=days * STORED_MINUTES_PER_DAY // BAR_MINUTES[timeframe])
+    if ds is None:
+        return None
+    return ds.bars[ds.bars.index >= ds.bars.index[-1] - pd.Timedelta(days=days)]
 
 
 def variants() -> list[tuple[str, dict]]:
@@ -62,7 +74,6 @@ def main() -> None:
     import tempfile
     from pathlib import Path
 
-    from ..backtesting import service as bt
     from ..core.config import get_settings
     from ..database.base import Database
     from ..database.settings_store import load_settings
@@ -72,13 +83,15 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--max-instruments", type=int, default=20)
     p.add_argument("--workers", type=int, default=2, help="processes; keep it low on the machine that runs the platform")
+    p.add_argument("--days", type=int, default=365, help="calendar days of the most recent history per instrument")
     a = p.parse_args()
     db = Database(get_settings().database_url)
     tmp = Path(tempfile.mkdtemp(prefix="orb_study_"))
     jobs = []
     with db.session() as session:
         risk = load_settings(session).risk
-        series = [c for c in BarStore().coverage(session) if c["kind"] != "simulated" and c["timeframe"] in BAR_MINUTES
+        store = BarStore()
+        series = [c for c in store.coverage(session) if c["kind"] != "simulated" and c["timeframe"] in BAR_MINUTES
                   and c["instrument_id"].split(":")[0] in ("STOCK", "ETF")]
         best: dict[str, dict] = {}
         for c in series:  # the finest stored timeframe of each instrument
@@ -86,7 +99,9 @@ def main() -> None:
                 best[c["instrument_id"]] = c
         chosen = sorted(best.values(), key=lambda c: -c["bars"])[: a.max_instruments]
         for c in chosen:
-            bars = bt.load_dataset(session, c["instrument_id"], c["timeframe"]).bars
+            bars = recent_bars(session, store, c["instrument_id"], c["timeframe"], a.days)
+            if bars is None or bars.empty:
+                continue
             if c["timeframe"] != STUDY_TF:
                 if BAR_MINUTES[c["timeframe"]] > BAR_MINUTES[STUDY_TF]:
                     continue  # coarser than 5 minutes: no 5-minute opening range

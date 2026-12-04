@@ -87,3 +87,31 @@ def test_the_autopilot_validates_the_opening_range_only_on_stocks_and_intraday_b
     assert not ap._suits("opening_range_breakout", stock, "1d"), "a daily bar has no opening range"
     assert ap._suits("macd", crypto, "1d") and ap._suits("macd", stock, "1h")      # other strategies unchanged
     assert "opening_range_breakout" not in rt.user_settings.autopilot.strategies    # off by default
+
+
+def test_the_orb_study_reads_recent_minute_history_longer_than_a_backtest_run_allows(db):
+    """The user's system has 54,541 minute bars of a stock: the study stopped at the backtest loader's 30,000-bar limit
+    (4 December). It now reads only the most recent days of each series, through the index."""
+    import pandas as pd
+    import pytest
+
+    from app.backtesting import service as bt
+    from app.market_data.quality import DataKind
+    from app.market_data.sources import Dataset
+    from app.market_data.store import BarStore
+    from app.scripts.orb_study import recent_bars
+
+    n = bt.MAX_BARS + 1_000
+    idx = pd.date_range("2026-01-02 14:30", periods=n, freq="1min", tz="UTC")
+    bars = pd.DataFrame({"open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0, "volume": 1_000.0}, index=idx)
+    store = BarStore()
+    with db.session() as s:
+        store.save(s, "STOCK:ACME", "1m", Dataset(bars, DataKind.HISTORICAL, "test"))
+    with db.session() as s:
+        with pytest.raises(ValueError, match="exceed the limit"):
+            bt.load_dataset(s, "STOCK:ACME", "1m")
+        recent = recent_bars(s, store, "STOCK:ACME", "1m", days=10)
+        everything = recent_bars(s, store, "STOCK:ACME", "1m", days=365)
+    assert recent.index[-1] == idx[-1] and recent.index[0] >= idx[-1] - pd.Timedelta(days=10) and len(recent) == 10 * 1440
+    assert len(everything) == n
+    assert recent_bars(s, store, "STOCK:NONE", "1m", days=10) is None
