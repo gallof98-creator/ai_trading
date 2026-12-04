@@ -12,6 +12,17 @@ Severity:
 - **P1**: trading blocked or misleading figures.
 - **P2**: performance or usability.
 
+
+## BUG-2026-12-04c · P2 · The ORB study stopped on long minute histories
+
+- **Symptom (user's system):** `orb_study` raised "54541 bars exceed the limit of 30000 per run".
+- **Cause (verified):** the study loaded each series with the backtest loader, which refuses more than 30,000 bars per
+  run. One stock had 54,541 one-minute bars stored. The synthetic data of my smoke test was below the limit.
+- **Fix:** the study reads the most recent `--days` (default 365) of each series through the bar index, without the
+  backtest loader's limit, then aggregates to 5 minutes.
+- **Regression test:** `test_the_orb_study_reads_recent_minute_history_longer_than_a_backtest_run_allows`
+  (fails on the old code, passes now). End-to-end check: 35,100 synthetic minute bars, 12 configurations, no error.
+
 ## BUG-2026-12-02f · P1 · Crypto validations failed: "Backtest books do not reconcile" (my P1-4 + dust write-off)
 
 - **Symptom:** health report of 2 December 20:49, dozens of crypto validations failing, for example
@@ -523,13 +534,3 @@ All new tests fail on the previous code (verified).
 | 11-16 | P1 | Reconciliation breaker after every crypto buy | Alpaca's fee taken in coins | `test_a_crypto_fee_taken_in_coins_is_booked_as_commission_not_a_discrepancy` |
 | 11-16 | P2 | Pages slow (3.7 MB dashboard, broker calls under the lock) | Payload size; I/O under the engine lock | `bench_api.py` figures in docs/audit-2026-11-17.md |
 | 11-16 | P1 | Paper orders on live instruments never filled; strategy exits never fired | Live minutes did not drive fills and stops | `test_a_daily_position_on_an_instrument_with_live_prices_fills_is_protected_and_exits_on_its_strategy` |
-
-## BUG-2026-12-04c: the ORB study stopped on long minute histories
-
-- **Symptom (user's system):** `orb_study` raised "54541 bars exceed the limit of 30000 per run".
-- **Cause (verified):** the study loaded each series with the backtest loader, which refuses more than 30,000 bars per
-  run. One stock had 54,541 one-minute bars stored. The synthetic data of my smoke test was below the limit.
-- **Fix:** the study reads the most recent `--days` (default 365) of each series through the bar index, without the
-  backtest loader's limit, then aggregates to 5 minutes.
-- **Regression test:** `test_the_orb_study_reads_recent_minute_history_longer_than_a_backtest_run_allows`
-  (fails on the old code, passes now). End-to-end check: 35,100 synthetic minute bars, 12 configurations, no error.
