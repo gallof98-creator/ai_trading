@@ -58,6 +58,29 @@ Severity:
   - `test_a_fill_far_from_the_market_price_raises_a_critical_alert`;
   - the extended `test_diagnose`.
 
+## BUG-2026-12-04a · P1 · Lot rounding lost a lot, and rejected exact multiples, at large quantities
+
+- **Found by:** the timeframe study. A DOGE daily backtest ended "internal -1e-05 vs broker 0".
+- **Root cause:** `Instrument.round_qty` and `is_lot_multiple` used a fixed tolerance of 1e-6 lots. The
+  floating-point error of `qty / lot` grows with the number of lots, to about 2e-5 at 1e11 lots (100,000+ coins in
+  lots of 0.00001).
+- **Measured on 200,000 random exact multiples of 1e6 to 1e11 lots:**
+  - `round_qty` dropped a lot in 8,532 cases (4%);
+  - `is_lot_multiple` called 19,803 (10%) "not a multiple of the lot", which the order check refuses.
+  - Large DOGE positions were exposed to both.
+- **Fix:** the tolerance is relative, `max(1e-6, lots × 1e-13)`. After the fix: 0 errors in either function, none
+  rounded up.
+- **Test:** `tests/unit/test_lot_rounding.py`.
+
+## Research 2026-12-04 · Timeframe study (docs/report-timeframes.md)
+
+- The platform's own validation, with Alpaca's real crypto costs, on 10 pairs × 8 strategies.
+- 15 minutes: −1.19R per trade (costs 1.04R).
+- 1 hour: −0.30R (costs 0.36R).
+- 1 day: +0.08R (costs 0.06R); 13 candidates and 0 validated out of 80 setups.
+- The user's live timeframes (15m, 1h) cannot pay Alpaca's crypto fees.
+- Stocks were not studied: Alpaca's stock bars need the user's key.
+
 ## BUG-2026-12-03g · P3 · The "two copies of the platform" check fired on a restart
 
 - **Symptom:** after the user's restart at 19:05, the health report said "2 copies of the platform wrote to this

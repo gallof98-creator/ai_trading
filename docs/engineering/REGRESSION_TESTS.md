@@ -2,7 +2,7 @@
 
 ## How to run
 
-The suite has 525 test cases and takes about 15 minutes:
+The suite has 528 test cases and takes about 15 minutes:
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q -p no:warnings
@@ -45,6 +45,7 @@ git stash pop
 | Dust does not count as a position for the limits | `test_dust_left_at_a_broker_does_not_take_a_slot_of_the_maximum_concurrent_positions` |
 | A stock split adjusts the books and never fires a stop or books fictitious trades | `test_a_stock_split_is_taken_into_the_books_and_never_read_as_trades_or_a_stop`, `test_a_short_through_a_split_and_a_reverse_split_are_both_recognised` |
 | Stored trades are corrected only on an administrator's request, all or nothing, keeping the original | `test_closed_trades_are_corrected_only_on_request_all_or_nothing_and_keep_their_original`, `tests/unit/test_correct_split.py` |
+| Lot rounding is exact at any quantity | `tests/unit/test_lot_rounding.py` |
 | Journal equals broker executions | `test_the_fill_journal_keeps_what_the_broker_executed_while_the_books_close_the_remainder` |
 | Books follow actions taken at the broker | `test_a_position_closed_in_alpacas_own_app_is_booked_at_its_price_and_never_sold_again`, `test_a_partial_close_in_alpacas_app_keeps_the_rest_protected_and_an_own_position_is_adopted` |
 | Sizing on the trading account only | `test_positions_are_sized_on_the_capital_of_the_account_that_trades_not_on_all_accounts`, `test_position_size_keeps_the_loss_including_costs_within_the_risk_budget` |

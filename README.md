@@ -102,7 +102,7 @@ QAT_ADMIN_EMAIL=you@example.com QAT_ADMIN_PASSWORD='a-long-password' uvicorn app
 ```
 
 ```bash
-cd backend && pytest          # 525 tests, about 15 minutes; never contacts a real broker
+cd backend && pytest          # 528 tests, about 15 minutes; never contacts a real broker
 ```
 
 ```bash

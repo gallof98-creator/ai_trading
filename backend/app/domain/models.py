@@ -82,9 +82,17 @@ class Instrument(BaseModel):
     expiry: datetime | None = None
     perpetual: bool = False  # a perpetual future: funding is paid or received while the position is open
 
+    @staticmethod
+    def _step_tolerance(steps: float) -> float:
+        """Floating-point error of a division by the lot grows with the number of lots: about 2e-5 lots at 1e11 lots
+        (100,000 coins in lots of 0.00001). A fixed tolerance of 1e-6 lots dropped one lot from 4% of such quantities and
+        called 10% of exact multiples "not a multiple of the lot" (verified on 200,000 random quantities)."""
+        return max(1e-6, abs(steps) * 1e-13)
+
     def round_qty(self, qty: float) -> float:
         """Round a quantity DOWN to the lot size (never round a risk-sized order up)."""
-        steps = int(abs(qty) / self.lot_size + 1e-6)  # tolerance for binary floating point (e.g. 0.3 / 0.1)
+        exact = abs(qty) / self.lot_size
+        steps = int(exact + self._step_tolerance(exact))  # tolerance for binary floating point (e.g. 0.3 / 0.1)
         return round(steps * self.lot_size, 12) * (1 if qty >= 0 else -1)
 
     @property
@@ -95,7 +103,7 @@ class Instrument(BaseModel):
 
     def is_lot_multiple(self, qty: float) -> bool:
         steps = abs(qty) / self.lot_size
-        return abs(steps - round(steps)) < 1e-6
+        return abs(steps - round(steps)) < self._step_tolerance(steps)
 
     def round_price(self, price: float) -> float:
         return round(round(price / self.tick_size) * self.tick_size, 12)

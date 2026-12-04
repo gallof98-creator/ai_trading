@@ -1,0 +1,2361 @@
+{
+ "assumptions": {
+  "taker": 0.0025,
+  "maker": 0.0015,
+  "spread_bps": 5.0,
+  "slippage_bps": 5.0,
+  "pairs": [
+   "BTC/USD",
+   "ETH/USD",
+   "SOL/USD",
+   "LTC/USD",
+   "LINK/USD",
+   "AVAX/USD",
+   "DOGE/USD",
+   "UNI/USD",
+   "AAVE/USD",
+   "BCH/USD"
+  ],
+  "strategies": [
+   "ema_crossover",
+   "macd",
+   "donchian_breakout",
+   "momentum_breakout",
+   "rsi_reversion",
+   "volatility_expansion",
+   "bollinger_reversion",
+   "zscore_reversion"
+  ],
+  "bars": {
+   "15m": [
+    "15Min",
+    20000
+   ],
+   "1h": [
+    "1Hour",
+    20000
+   ],
+   "1d": [
+    "1Day",
+    3000
+   ]
+  }
+ },
+ "summary": {
+  "15m": {
+   "setups": 80,
+   "errors": 0,
+   "levels": {
+    "validated": 0,
+    "candidate": 0,
+    "rejected": 80
+   },
+   "oos_trades": 51082,
+   "mean_r": -1.194404107480745,
+   "median_r": -1.2182181465113593,
+   "win_rate": 0.21862887122665517,
+   "gross_mean_r_before_costs": -0.15099088483045364,
+   "stop_share": 0.2179241219999217,
+   "cost_r_mean": 1.0434132226502915,
+   "stop_hold_hours_median": 3.5,
+   "by_strategy": {
+    "ema_crossover": {
+     "trades": 4407,
+     "mean_r": -1.4393119666375906
+    },
+    "macd": {
+     "trades": 12551,
+     "mean_r": -1.1446515362103353
+    },
+    "donchian_breakout": {
+     "trades": 6539,
+     "mean_r": -1.1476795254350807
+    },
+    "momentum_breakout": {
+     "trades": 6294,
+     "mean_r": -1.2539560767601006
+    },
+    "rsi_reversion": {
+     "trades": 3456,
+     "mean_r": -1.1545377214258963
+    },
+    "volatility_expansion": {
+     "trades": 2678,
+     "mean_r": -0.995696425101605
+    },
+    "bollinger_reversion": {
+     "trades": 8125,
+     "mean_r": -1.3244123655141977
+    },
+    "zscore_reversion": {
+     "trades": 7032,
+     "mean_r": -1.0649171679412284
+    }
+   }
+  },
+  "1h": {
+   "setups": 80,
+   "errors": 0,
+   "levels": {
+    "validated": 0,
+    "candidate": 0,
+    "rejected": 80
+   },
+   "oos_trades": 79164,
+   "mean_r": -0.2981385213828537,
+   "median_r": -0.5198428204103421,
+   "win_rate": 0.3372366227072912,
+   "gross_mean_r_before_costs": 0.057233867019608996,
+   "stop_share": 0.14279217826284674,
+   "cost_r_mean": 0.35537238840246266,
+   "stop_hold_hours_median": 17.0,
+   "by_strategy": {
+    "ema_crossover": {
+     "trades": 7413,
+     "mean_r": -0.32868961039056105
+    },
+    "macd": {
+     "trades": 19820,
+     "mean_r": -0.15606625350181083
+    },
+    "donchian_breakout": {
+     "trades": 9917,
+     "mean_r": -0.2740043969575085
+    },
+    "momentum_breakout": {
+     "trades": 9455,
+     "mean_r": -0.41767238713473326
+    },
+    "rsi_reversion": {
+     "trades": 6419,
+     "mean_r": -0.2420699503586772
+    },
+    "volatility_expansion": {
+     "trades": 4604,
+     "mean_r": -0.19583382507369942
+    },
+    "bollinger_reversion": {
+     "trades": 11679,
+     "mean_r": -0.36612011925491333
+    },
+    "zscore_reversion": {
+     "trades": 9857,
+     "mean_r": -0.47420633466214884
+    }
+   }
+  },
+  "1d": {
+   "setups": 80,
+   "errors": 0,
+   "levels": {
+    "validated": 0,
+    "candidate": 13,
+    "rejected": 67
+   },
+   "oos_trades": 4825,
+   "mean_r": 0.07698180814228642,
+   "median_r": -0.36764420026896777,
+   "win_rate": 0.37533678756476685,
+   "gross_mean_r_before_costs": 0.13446154244829464,
+   "stop_share": 0.11419689119170985,
+   "cost_r_mean": 0.05747973430600822,
+   "stop_hold_hours_median": 216.0,
+   "by_strategy": {
+    "ema_crossover": {
+     "trades": 363,
+     "mean_r": 0.045757963096399054
+    },
+    "macd": {
+     "trades": 1492,
+     "mean_r": 0.3683346804466189
+    },
+    "donchian_breakout": {
+     "trades": 594,
+     "mean_r": -0.015621416731071876
+    },
+    "momentum_breakout": {
+     "trades": 659,
+     "mean_r": 0.08779977337127695
+    },
+    "rsi_reversion": {
+     "trades": 268,
+     "mean_r": -0.5943769970629743
+    },
+    "volatility_expansion": {
+     "trades": 207,
+     "mean_r": -0.21211036399110172
+    },
+    "bollinger_reversion": {
+     "trades": 670,
+     "mean_r": -0.021267615778600493
+    },
+    "zscore_reversion": {
+     "trades": 572,
+     "mean_r": -0.04520979987156214
+    }
+   }
+  }
+ },
+ "setups": [
+  {
+   "pair": "BTC/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.00810742594418734,
+   "oos_trades": 15,
+   "mean_r": 0.14105373059824727
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.015244166551287686,
+   "oos_trades": 16,
+   "mean_r": 0.5012099911763754
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.014765462644559912,
+   "oos_trades": 11,
+   "mean_r": -0.3854092370033166
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.00670461702425329,
+   "oos_trades": 45,
+   "mean_r": 0.012928744351664245
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.02048954455723495,
+   "oos_trades": 7,
+   "mean_r": -0.7991004117542571
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.00675223662088853,
+   "oos_trades": 6,
+   "mean_r": 0.32693391654882936
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0024719753990185556,
+   "oos_trades": 19,
+   "mean_r": -0.011279325317485283
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0076897786195582185,
+   "oos_trades": 18,
+   "mean_r": 0.05639629683373031
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.020855198655246987,
+   "oos_trades": 9,
+   "mean_r": -0.8423145539333188
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.014864449100723709,
+   "oos_trades": 25,
+   "mean_r": 0.2588971240182851
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.012430383978831783,
+   "oos_trades": 21,
+   "mean_r": 0.016085991534055516
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.007421125412210627,
+   "oos_trades": 54,
+   "mean_r": 0.045373199187208564
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.033786039586332084,
+   "oos_trades": 7,
+   "mean_r": -1.0464560684749324
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.02333590843861444,
+   "oos_trades": 14,
+   "mean_r": -0.3881021222851325
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.011071255872363794,
+   "oos_trades": 5,
+   "mean_r": 0.44131426609172364
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.02056904404130544,
+   "oos_trades": 19,
+   "mean_r": -0.3542006059983993
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.0011022643188041137,
+   "oos_trades": 27,
+   "mean_r": -0.4577015023453786
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.005838867735652453,
+   "oos_trades": 22,
+   "mean_r": 0.196217469966778
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0028683221990539742,
+   "oos_trades": 45,
+   "mean_r": -0.1957132206744191
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.1069706355912754,
+   "oos_trades": 67,
+   "mean_r": 7.678955377963644
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.010278187771325942,
+   "oos_trades": 10,
+   "mean_r": -0.5800861711160431
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.0039017713817258715,
+   "oos_trades": 22,
+   "mean_r": -0.6208756374398939
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.002794174691020501,
+   "oos_trades": 17,
+   "mean_r": 0.13515758535065872
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.001409786096850274,
+   "oos_trades": 14,
+   "mean_r": 0.020779565588313512
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.021937259623145966,
+   "oos_trades": 54,
+   "mean_r": 0.27411577154380534
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.00210755413661623,
+   "oos_trades": 79,
+   "mean_r": -0.03936116218732774
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.020099985686348854,
+   "oos_trades": 229,
+   "mean_r": -0.21576516746272117
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.010558024922094233,
+   "oos_trades": 44,
+   "mean_r": -0.5282605853078486
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.0205322267707293,
+   "oos_trades": 83,
+   "mean_r": 0.3881058147441815
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.01933174031179452,
+   "oos_trades": 20,
+   "mean_r": 0.8410943318297388
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.004476605222199281,
+   "oos_trades": 59,
+   "mean_r": -0.6166135764098455
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.019249573212085425,
+   "oos_trades": 104,
+   "mean_r": -0.08104333869291057
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0054865695926231695,
+   "oos_trades": 57,
+   "mean_r": 0.09617405929534249
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.009211111896260449,
+   "oos_trades": 163,
+   "mean_r": -0.10461959442908421
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.014836863522234345,
+   "oos_trades": 24,
+   "mean_r": -0.24652814722155428
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.00954198236369641,
+   "oos_trades": 64,
+   "mean_r": -0.33834009354866923
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.011838452809768807,
+   "oos_trades": 79,
+   "mean_r": -0.43929903047417374
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.00680987779520259,
+   "oos_trades": 12,
+   "mean_r": -0.7055822986272419
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.00843988554673758,
+   "oos_trades": 76,
+   "mean_r": 0.10961263862188894
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.006077929035046004,
+   "oos_trades": 29,
+   "mean_r": -0.6403042701964611
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.01686432239936253,
+   "oos_trades": 103,
+   "mean_r": 0.18594089491044533
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.0018773972229098046,
+   "oos_trades": 39,
+   "mean_r": -0.2627457278553804
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.010346698481749295,
+   "oos_trades": 78,
+   "mean_r": -0.7312080952476517
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.015261523862053261,
+   "oos_trades": 112,
+   "mean_r": -0.43005434150408034
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.019948334517237765,
+   "oos_trades": 51,
+   "mean_r": -0.7544708031468756
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.009731062182731454,
+   "oos_trades": 19,
+   "mean_r": -0.6086077325588615
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.003457426131624919,
+   "oos_trades": 31,
+   "mean_r": -0.7859858372417509
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.022832362297871445,
+   "oos_trades": 80,
+   "mean_r": -0.28176714441228723
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.006294680266756503,
+   "oos_trades": 69,
+   "mean_r": -0.09408015246308747
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.016691265331139737,
+   "oos_trades": 166,
+   "mean_r": -0.41801221261379956
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.003007409674718464,
+   "oos_trades": 36,
+   "mean_r": -0.467972192229685
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.01349594246376129,
+   "oos_trades": 24,
+   "mean_r": -0.8540524853547261
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0023869325716718848,
+   "oos_trades": 40,
+   "mean_r": 0.02728265609161736
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.0031149053687639094,
+   "oos_trades": 21,
+   "mean_r": -0.5039542091248448
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.012313392947936541,
+   "oos_trades": 70,
+   "mean_r": -0.7757324016892687
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.011935898005235313,
+   "oos_trades": 38,
+   "mean_r": -0.10727909728835068
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0490488246203431,
+   "oos_trades": 38,
+   "mean_r": 2.3658901100558407
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.027626184757375993,
+   "oos_trades": 71,
+   "mean_r": 1.1513121463533496
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.024873046906134455,
+   "oos_trades": 156,
+   "mean_r": 0.7922276447979127
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0412331742841483,
+   "oos_trades": 110,
+   "mean_r": 1.0006383016831941
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.022123584725039835,
+   "oos_trades": 21,
+   "mean_r": -0.5874599018536215
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.007066509464192849,
+   "oos_trades": 9,
+   "mean_r": -0.033698382967474676
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.0017116964150964975,
+   "oos_trades": 40,
+   "mean_r": 0.1182935549627957
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.0002161288105161363,
+   "oos_trades": 85,
+   "mean_r": -0.037752212105223906
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.005446065049934723,
+   "oos_trades": 92,
+   "mean_r": -0.17058176747391263
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.007595378887104709,
+   "oos_trades": 39,
+   "mean_r": -0.15883400258611965
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.006240285217374408,
+   "oos_trades": 198,
+   "mean_r": 0.18656540190705637
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.00374562178837734,
+   "oos_trades": 65,
+   "mean_r": -0.28425839942549397
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.015080213228600092,
+   "oos_trades": 100,
+   "mean_r": 0.043125366666396346
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.013497978241371333,
+   "oos_trades": 56,
+   "mean_r": -0.03747843836425615
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.008501505872857473,
+   "oos_trades": 90,
+   "mean_r": 0.12033304432027206
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.005264603209641838,
+   "oos_trades": 98,
+   "mean_r": -0.14846330461585877
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "ema_crossover",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.032662630075461996,
+   "oos_trades": 67,
+   "mean_r": 0.13571954984543588
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.017577771679878063,
+   "oos_trades": 42,
+   "mean_r": -0.8276365402337058
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0011552664479888008,
+   "oos_trades": 134,
+   "mean_r": -0.16408365326363727
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.0042896494300666,
+   "oos_trades": 135,
+   "mean_r": -0.078670774989468
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "macd",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.029975934544292482,
+   "oos_trades": 322,
+   "mean_r": 0.14647518948994134
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": -0.01201057463379418,
+   "oos_trades": 38,
+   "mean_r": -0.4927880555020784
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1d",
+   "level": "candidate",
+   "oos_return": 0.006950390099349724,
+   "oos_trades": 103,
+   "mean_r": 0.3515805693077134
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1d",
+   "level": "rejected",
+   "oos_return": 0.001861025237229974,
+   "oos_trades": 84,
+   "mean_r": 0.16366661522609224
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.023150547304204183,
+   "oos_trades": 805,
+   "mean_r": -0.7650430229862284
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.032888631819024794,
+   "oos_trades": 1170,
+   "mean_r": -0.5517999768748055
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.037668993818298135,
+   "oos_trades": 1231,
+   "mean_r": -0.6712632583232075
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.030626459817365448,
+   "oos_trades": 750,
+   "mean_r": -0.3777597547709727
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.028926608428879286,
+   "oos_trades": 499,
+   "mean_r": -0.7189793022813278
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.05059137339115416,
+   "oos_trades": 1145,
+   "mean_r": -0.4972037545476404
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.055681516236078754,
+   "oos_trades": 1304,
+   "mean_r": -0.390086887273079
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0470846250431749,
+   "oos_trades": 1420,
+   "mean_r": -0.9675986714442432
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.07628958589187174,
+   "oos_trades": 2456,
+   "mean_r": -0.3368231129314485
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.008043536118710226,
+   "oos_trades": 1140,
+   "mean_r": 0.006012885704585584
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.03057012206340126,
+   "oos_trades": 1763,
+   "mean_r": -0.9278510330063837
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.03880185685729598,
+   "oos_trades": 2142,
+   "mean_r": -0.618680576238838
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0148266570777843,
+   "oos_trades": 900,
+   "mean_r": -0.6575682312875271
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.050084812275996815,
+   "oos_trades": 1607,
+   "mean_r": -0.4319526287041834
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.037263520094975244,
+   "oos_trades": 1716,
+   "mean_r": -0.1251903101871301
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.05012467840964452,
+   "oos_trades": 1843,
+   "mean_r": -0.3889361880625102
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0709718010479321,
+   "oos_trades": 3191,
+   "mean_r": -0.3713014515246304
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.02075469093130844,
+   "oos_trades": 1596,
+   "mean_r": -0.18056550316930303
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.04298021889694892,
+   "oos_trades": 2045,
+   "mean_r": -0.42285690197465636
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.031292074530628544,
+   "oos_trades": 1984,
+   "mean_r": -0.32233655244765874
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.008771502578242774,
+   "oos_trades": 1010,
+   "mean_r": -0.34611321162176445
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.03420281589450602,
+   "oos_trades": 296,
+   "mean_r": -0.5737889145641638
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.04851249745353692,
+   "oos_trades": 3202,
+   "mean_r": -0.32978868302487657
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.03724004317917784,
+   "oos_trades": 2198,
+   "mean_r": -0.5651289732384118
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.036479417757725785,
+   "oos_trades": 2561,
+   "mean_r": -0.17067443996595655
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.022629642673360983,
+   "oos_trades": 266,
+   "mean_r": -0.6710499178266834
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.14026823245384923,
+   "oos_trades": 1202,
+   "mean_r": -0.24951984200396027
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.04931276356755343,
+   "oos_trades": 512,
+   "mean_r": -0.307057645787247
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.047166427568403724,
+   "oos_trades": 494,
+   "mean_r": -0.0894845328004969
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.01295050973992995,
+   "oos_trades": 253,
+   "mean_r": -0.26690474719356105
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.06467158896853886,
+   "oos_trades": 637,
+   "mean_r": -0.922419654692723
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0345885762076128,
+   "oos_trades": 544,
+   "mean_r": -0.4088138747795175
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.04378484460520371,
+   "oos_trades": 585,
+   "mean_r": -0.4840555763062347
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.012577678596145447,
+   "oos_trades": 534,
+   "mean_r": 0.07007754066652942
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.06697445041064032,
+   "oos_trades": 763,
+   "mean_r": -0.5503819685755231
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0501878549761986,
+   "oos_trades": 804,
+   "mean_r": -0.526647345801946
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.01483610805892166,
+   "oos_trades": 357,
+   "mean_r": 0.06240394244986446
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0967795722472129,
+   "oos_trades": 1959,
+   "mean_r": 0.24507571071404385
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.05681175010131756,
+   "oos_trades": 937,
+   "mean_r": -0.5596029409904906
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0356441291793963,
+   "oos_trades": 660,
+   "mean_r": 0.7565577360788628
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.04033746473701938,
+   "oos_trades": 1175,
+   "mean_r": -0.606905295296203
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.016842443619499048,
+   "oos_trades": 593,
+   "mean_r": -0.11675934713678046
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.06476312977838661,
+   "oos_trades": 760,
+   "mean_r": -0.0399045024057762
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.04331457807797301,
+   "oos_trades": 673,
+   "mean_r": 0.5163875411247183
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.012207607277300747,
+   "oos_trades": 328,
+   "mean_r": 0.5619184850593589
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.10351405758495569,
+   "oos_trades": 1794,
+   "mean_r": -0.13349437963279692
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.07111503153336618,
+   "oos_trades": 899,
+   "mean_r": -0.2971641639463128
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0801546652031715,
+   "oos_trades": 1131,
+   "mean_r": -0.09854450291677387
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.05082749987669677,
+   "oos_trades": 494,
+   "mean_r": -0.731421185297547
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.033103212155120576,
+   "oos_trades": 440,
+   "mean_r": -0.8939090359494026
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.039345201961036635,
+   "oos_trades": 724,
+   "mean_r": -0.8306516905318632
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.05270979330514558,
+   "oos_trades": 706,
+   "mean_r": -0.8477817339045539
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.018922531143968357,
+   "oos_trades": 208,
+   "mean_r": -0.7831812572372268
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.01552737069914134,
+   "oos_trades": 563,
+   "mean_r": 0.43561026229989785
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.11634088432961154,
+   "oos_trades": 1716,
+   "mean_r": -1.122323874235361
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.05301772765394386,
+   "oos_trades": 844,
+   "mean_r": -0.7509449660911016
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.06929839984922859,
+   "oos_trades": 933,
+   "mean_r": -0.7652248818768387
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.020635920640047933,
+   "oos_trades": 765,
+   "mean_r": 1.9233623395710415
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.026675721352780624,
+   "oos_trades": 440,
+   "mean_r": -0.46534638685986407
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.0415353939266514,
+   "oos_trades": 779,
+   "mean_r": 0.34651644315654156
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.004129090011095737,
+   "oos_trades": 460,
+   "mean_r": 0.6658156607682137
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.03419933711241652,
+   "oos_trades": 1771,
+   "mean_r": 0.8437273730807691
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.028099161827950025,
+   "oos_trades": 676,
+   "mean_r": -0.12967084847084034
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.020317117174880273,
+   "oos_trades": 856,
+   "mean_r": -0.23164346735869207
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.03162547710427466,
+   "oos_trades": 382,
+   "mean_r": 0.16453711252759623
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.016864469575743724,
+   "oos_trades": 329,
+   "mean_r": -0.36215856632218796
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.04924269184866159,
+   "oos_trades": 520,
+   "mean_r": -0.06391042888376504
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.06501023911659232,
+   "oos_trades": 548,
+   "mean_r": -0.5727578485376096
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": 0.00641001538570829,
+   "oos_trades": 332,
+   "mean_r": 0.015770740910428137
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.02405841841796097,
+   "oos_trades": 1269,
+   "mean_r": 0.2659285842566144
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.029898816109667936,
+   "oos_trades": 514,
+   "mean_r": -0.3770316275783441
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.034722702803562266,
+   "oos_trades": 612,
+   "mean_r": -0.46330872306228116
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "ema_crossover",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.024323358429836905,
+   "oos_trades": 443,
+   "mean_r": 0.1743138096377975
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "donchian_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.03645237367541221,
+   "oos_trades": 494,
+   "mean_r": -0.31525154073957645
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "momentum_breakout",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.040582316467284496,
+   "oos_trades": 498,
+   "mean_r": -0.08566107087078327
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "rsi_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.01281413000585574,
+   "oos_trades": 332,
+   "mean_r": -0.1884172660268969
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "macd",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.10751505638563352,
+   "oos_trades": 1274,
+   "mean_r": 0.08839077588428737
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "volatility_expansion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.009475940836301433,
+   "oos_trades": 257,
+   "mean_r": 0.43139118735964666
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "zscore_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.03400790082987526,
+   "oos_trades": 497,
+   "mean_r": -0.48795447820550586
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "1h",
+   "level": "rejected",
+   "oos_return": -0.06434124411658715,
+   "oos_trades": 680,
+   "mean_r": -0.45672872504204376
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.021342978881093044,
+   "oos_trades": 1812,
+   "mean_r": -1.9303738539715967
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.024332387918439502,
+   "oos_trades": 2309,
+   "mean_r": -2.0921450003646997
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.01615814039292407,
+   "oos_trades": 1363,
+   "mean_r": -1.210417878177599
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.026825438792065004,
+   "oos_trades": 2551,
+   "mean_r": -1.5463421094549668
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.016874971607322653,
+   "oos_trades": 1123,
+   "mean_r": -1.9340832431636599
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.030965978477368483,
+   "oos_trades": 784,
+   "mean_r": -1.1335454363434214
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.0451139515099771,
+   "oos_trades": 3621,
+   "mean_r": -1.9260420014274418
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.034023673560084844,
+   "oos_trades": 2819,
+   "mean_r": -1.7729805613469256
+  },
+  {
+   "pair": "BTC/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.02892767074895708,
+   "oos_trades": 2464,
+   "mean_r": -1.134749299504099
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04666275127014319,
+   "oos_trades": 1177,
+   "mean_r": -2.0340222545489812
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.02666196142405486,
+   "oos_trades": 607,
+   "mean_r": -1.7287188462607663
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.07692397322770939,
+   "oos_trades": 2235,
+   "mean_r": -1.5175605803514676
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04218301934056379,
+   "oos_trades": 1096,
+   "mean_r": -1.8052949820260185
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.0172813349283647,
+   "oos_trades": 433,
+   "mean_r": -1.2002635793621403
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.042327009068150234,
+   "oos_trades": 491,
+   "mean_r": -1.6950151706770051
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04697409537844399,
+   "oos_trades": 1293,
+   "mean_r": -1.7511143721503442
+  },
+  {
+   "pair": "ETH/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.06333091111046063,
+   "oos_trades": 1502,
+   "mean_r": -2.3081318648809157
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.029670529694518888,
+   "oos_trades": 474,
+   "mean_r": -1.2120479668312196
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04440082840565507,
+   "oos_trades": 781,
+   "mean_r": -0.6779445134442839
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.048826851599835686,
+   "oos_trades": 804,
+   "mean_r": -0.708651742261869
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.10052119726106279,
+   "oos_trades": 1667,
+   "mean_r": -0.7753799152806964
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.017394718210243743,
+   "oos_trades": 387,
+   "mean_r": 0.43345025190235875
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.03783176481440076,
+   "oos_trades": 185,
+   "mean_r": -1.1585600458717504
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.044269801086422644,
+   "oos_trades": 1047,
+   "mean_r": -0.5697538166044388
+  },
+  {
+   "pair": "SOL/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.03976062156322824,
+   "oos_trades": 978,
+   "mean_r": -0.7760056728003007
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04306561550428811,
+   "oos_trades": 197,
+   "mean_r": -0.6448250036775038
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.13879742282405005,
+   "oos_trades": 661,
+   "mean_r": -0.6370208228902638
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.035833065165965516,
+   "oos_trades": 252,
+   "mean_r": -0.1953534358999416
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.01597945282074098,
+   "oos_trades": 117,
+   "mean_r": -0.731701917973296
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.025262789352705872,
+   "oos_trades": 75,
+   "mean_r": -0.898420654473863
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.05306882623553455,
+   "oos_trades": 336,
+   "mean_r": -0.5774103246196037
+  },
+  {
+   "pair": "LTC/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.0422059701239732,
+   "oos_trades": 316,
+   "mean_r": -0.5172056072645076
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.041372756888328754,
+   "oos_trades": 193,
+   "mean_r": -0.7809534354005462
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.02515061662672613,
+   "oos_trades": 161,
+   "mean_r": -0.9932595801561386
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.05320347057672592,
+   "oos_trades": 392,
+   "mean_r": -0.2535135852386164
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.03875389898102233,
+   "oos_trades": 369,
+   "mean_r": -0.08687566709372194
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.12062274043075527,
+   "oos_trades": 793,
+   "mean_r": -0.44228423860203936
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.007251779434115924,
+   "oos_trades": 106,
+   "mean_r": -0.15525303751134256
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.05122095659243864,
+   "oos_trades": 381,
+   "mean_r": -0.9256372415711341
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04174163760951488,
+   "oos_trades": 190,
+   "mean_r": -0.5372741613287099
+  },
+  {
+   "pair": "LINK/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.06013077001405098,
+   "oos_trades": 449,
+   "mean_r": -0.8245868027458183
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.012604349778187474,
+   "oos_trades": 176,
+   "mean_r": -0.6348058716164918
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.02062124151558964,
+   "oos_trades": 335,
+   "mean_r": 0.040679609566104204
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.047782893303709884,
+   "oos_trades": 377,
+   "mean_r": -0.5235432624368357
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.12013534767646217,
+   "oos_trades": 780,
+   "mean_r": -0.7130961012395862
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.004141494355750286,
+   "oos_trades": 88,
+   "mean_r": 1.0932750535082658
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.05423734202917063,
+   "oos_trades": 176,
+   "mean_r": -1.7140659756457797
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.06061835704500951,
+   "oos_trades": 387,
+   "mean_r": -0.9244466428093542
+  },
+  {
+   "pair": "AVAX/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04907397707693295,
+   "oos_trades": 324,
+   "mean_r": -0.767995045028772
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.023922165061787792,
+   "oos_trades": 132,
+   "mean_r": -0.8566606730808031
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04510019807080301,
+   "oos_trades": 205,
+   "mean_r": -1.1118427628809269
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04965217922130072,
+   "oos_trades": 222,
+   "mean_r": -0.6631097767039555
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.12671576105114213,
+   "oos_trades": 642,
+   "mean_r": -0.6181581579543689
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.01712124172637941,
+   "oos_trades": 79,
+   "mean_r": -0.2876982089101343
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.06318803721575927,
+   "oos_trades": 357,
+   "mean_r": -0.7276091586934315
+  },
+  {
+   "pair": "DOGE/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.05805407195021495,
+   "oos_trades": 286,
+   "mean_r": -0.7938478653753674
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04650716874580341,
+   "oos_trades": 273,
+   "mean_r": -0.38966527964328507
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.01911212049905875,
+   "oos_trades": 173,
+   "mean_r": -0.6085960299553573
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.05643780297464995,
+   "oos_trades": 410,
+   "mean_r": -0.5871924937495615
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04054398151163707,
+   "oos_trades": 404,
+   "mean_r": -0.4252291281631028
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.02023155812251387,
+   "oos_trades": 187,
+   "mean_r": -0.41009006645624496
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.12027738744979255,
+   "oos_trades": 875,
+   "mean_r": -0.3948110157857011
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.03589419120108073,
+   "oos_trades": 393,
+   "mean_r": -0.7664609291653869
+  },
+  {
+   "pair": "UNI/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.03992214240230607,
+   "oos_trades": 543,
+   "mean_r": -0.30191908006432044
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.03480536111838506,
+   "oos_trades": 154,
+   "mean_r": -0.7164132512913381
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.020494079310450664,
+   "oos_trades": 134,
+   "mean_r": -0.49080502080810284
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.05817818719582302,
+   "oos_trades": 269,
+   "mean_r": -0.387715114713667
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.042789038926424494,
+   "oos_trades": 245,
+   "mean_r": -0.3078337723625215
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.14278844741429964,
+   "oos_trades": 714,
+   "mean_r": -0.6277978343024602
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.014732739727445043,
+   "oos_trades": 108,
+   "mean_r": -0.31541939000787017
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04959241710683504,
+   "oos_trades": 275,
+   "mean_r": -0.5775623234542355
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "ema_crossover",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04961240299282377,
+   "oos_trades": 150,
+   "mean_r": -0.9363388181943206
+  },
+  {
+   "pair": "AAVE/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.05868033437102893,
+   "oos_trades": 334,
+   "mean_r": -0.4981605611289428
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "rsi_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.02010666061497468,
+   "oos_trades": 120,
+   "mean_r": -0.6326036414740188
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "donchian_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.043879257511971415,
+   "oos_trades": 222,
+   "mean_r": 0.672582881184739
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "momentum_breakout",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.035951291415608044,
+   "oos_trades": 217,
+   "mean_r": 0.7333809188682894
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "macd",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.12029672852399254,
+   "oos_trades": 564,
+   "mean_r": -0.33697399306160575
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "volatility_expansion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.020114359974362728,
+   "oos_trades": 92,
+   "mean_r": -0.23282826702860052
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "zscore_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.041115310542406025,
+   "oos_trades": 322,
+   "mean_r": -0.674926679076873
+  },
+  {
+   "pair": "BCH/USD",
+   "strategy": "bollinger_reversion",
+   "tf": "15m",
+   "level": "rejected",
+   "oos_return": -0.04890417447496964,
+   "oos_trades": 351,
+   "mean_r": -0.533839340490209
+  }
+ ]
+}
