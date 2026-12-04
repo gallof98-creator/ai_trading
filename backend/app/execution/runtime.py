@@ -276,6 +276,28 @@ class TradingRuntime:
         """The evidence the strategy trading this slice rests on; "validated" for anything not started by the opportunity scan."""
         return self.evidence.get(self.evidence_key(broker_id, instrument_id, strategy), "validated")
 
+    def lifecycle_refresh(self) -> dict:
+        """Every registered strategy has an experiment; experimental ones with a validated setup become validated."""
+        from ..quant_ai import lifecycle
+        from ..quant_ai import opportunities as opp
+
+        now = self.clock()
+        with self.db.session() as session:
+            added = lifecycle.ensure_builtin(session, now)
+            session.flush()
+            promoted = lifecycle.promote_on_evidence(session, opp.validations(session, now), now)
+        return {"experiments_registered": len(added), "experiments_validated": len(promoted)}
+
+    def experiment_status(self, strategy: str) -> str | None:
+        """The lifecycle status of the experiment a strategy implements (the most advanced one, if several)."""
+        from ..database.models import Experiment
+        from ..quant_ai.lifecycle import STATES
+
+        with self.db.session() as session:
+            statuses = [s for (s,) in session.execute(select(Experiment.status).where(Experiment.strategy == strategy))]
+        order = {"approved": 0, "paper": 1, "validated": 2, "experimental": 3, "research": 4, "retired": 5, "rejected": 6}
+        return min(statuses, key=lambda s: order.get(s, len(STATES))) if statuses else None
+
     def entry_block(self, order: Order) -> str | None:
         """Candidate and exploratory setups trade on paper accounts only. Checked when the order is created and again when
         it is approved, so an account switched to real money in between can never receive one."""
@@ -287,6 +309,13 @@ class TradingRuntime:
                 paper = False
             if not paper:
                 return f"{level} setups are traded on paper accounts only, never with real money"
+        if self.user_settings.lifecycle.enforce_for_live and order.strategy and not order.strategy.startswith("manual"):
+            try:
+                paper = is_paper_account(self.brokers.get(order.broker_id))
+            except BrokerError:
+                paper = False
+            if not paper and self.experiment_status(order.strategy) != "approved":
+                return f"strategy {order.strategy} is not approved (lifecycle): real-money accounts take entries only from approved strategies"
         # Entries of strategies (not the user's own orders) pass the event and fundamentals filters: no new position around
         # quarterly results, right after news about the instrument, or (long, daily strategies) in a company failing the
         # fundamentals checks.

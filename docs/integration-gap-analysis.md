@@ -120,3 +120,15 @@ solo in backtest e paper, niente live.
 
 Da evitare, come dice il documento: decine di indicatori senza ipotesi, strategie generate dall'AI senza registro,
 cambio di provider senza prova, promozione dal solo backtest.
+
+## Stato dei lavori
+
+- **1a, ciclo di vita e registro degli esperimenti: fatto (4 dicembre).**
+  - Tabella `experiments` (migrazione 0009), API `/api/lifecycle`, pagina Research.
+  - Le 17 strategie registrate come experimental; promozione automatica a validated solo con un setup validato.
+  - Paper per decisione di una persona; approved solo da un amministratore, con almeno 30 trade su paper (configurabile),
+    R medio positivo e nessun setup sotto la validazione.
+  - Rejected e retired con motivo obbligatorio; ogni passaggio nella storia e nel registro di audit.
+  - Opzione `lifecycle.enforce_for_live` (spenta): live solo per strategie approved.
+  - Test: `tests/integration/test_lifecycle.py`.
+- **1b, AI Research Engine:** rimandato per decisione dell'utente.

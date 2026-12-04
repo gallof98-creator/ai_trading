@@ -569,6 +569,7 @@ class Autopilot:
                 self.state["analytics_backfilled"] = True
             out.update(rt.analytics.update_shadows())
             rt.persist()
+        out.update(rt.lifecycle_refresh())
         return out
 
     def _rescan(self, result: dict) -> dict | None:

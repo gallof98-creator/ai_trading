@@ -182,6 +182,16 @@ class CryptoProfile(BaseModel):
         return self.model_dump() if self.enabled else None
 
 
+class LifecycleSettings(BaseModel):
+    """Strategy lifecycle (research -> experimental -> validated -> paper -> approved; rejected / retired)."""
+
+    min_paper_trades: int = Field(30, ge=1, le=10_000)  # live trades on paper before a strategy can be approved
+    review_days: int = Field(90, ge=7, le=730)            # a paper or approved strategy is reviewed again after this
+    # When on, real-money accounts take entries only from strategies whose experiment is APPROVED. Off by default:
+    # today real-money entries already need validated evidence and a person's approval of every order.
+    enforce_for_live: bool = False
+
+
 class AnalyticsSettings(BaseModel):
     """Measurement of closed trades (see app/analytics). Changes nothing in trading."""
 
@@ -226,6 +236,7 @@ class UserSettings(BaseModel):
     notifications: NotificationSettings = NotificationSettings()
     autopilot: AutopilotSettings = AutopilotSettings()
     analytics: AnalyticsSettings = AnalyticsSettings()
+    lifecycle: LifecycleSettings = LifecycleSettings()
     crypto_profile: CryptoProfile = CryptoProfile()
 
     @model_validator(mode="after")

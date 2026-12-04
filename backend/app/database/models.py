@@ -301,6 +301,27 @@ class ResearchItem(Base):
     payload: Mapped[dict] = mapped_column(JSON)
 
 
+class Experiment(Base):
+    """A strategy's life: from a research hypothesis to an approved (or rejected / retired) strategy. One row per
+    hypothesis; every change of status is kept in `history` (who, when, why, on what evidence)."""
+
+    __tablename__ = "experiments"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    strategy: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # registered strategy that implements it
+    family: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    hypothesis: Mapped[str] = mapped_column(Text, default="")
+    sources: Mapped[list] = mapped_column(JSON, default=list)  # papers, links, observations
+    spec: Mapped[dict] = mapped_column(JSON, default=dict)     # instruments, timeframes, params, features, data requirements
+    status: Mapped[str] = mapped_column(String(16), index=True, default="research")
+    created_by: Mapped[str] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(TS, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(TS, default=_now, onupdate=_now)
+    review_due: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    history: Mapped[list] = mapped_column(JSON, default=list)
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
 class AuditEntry(Base):
     """Append-only audit trail. Never updated or deleted by application code."""
 
