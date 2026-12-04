@@ -48,6 +48,16 @@ These are accepted or not yet fixed. Each states its consequence and whether a f
   `beta_default` (1.0), and the Autopilot report says which benchmark has no bars.
 - Backtests and the validation do not apply the portfolio-factor limits (they judge one setup at a time).
 
+## AI research engine
+
+- The budget is checked before a call starts: one call can overshoot it by at most its own cost (input of the source plus
+  `max_tokens` of output). Prices per token are settings, not read from Anthropic: update them if the model's price changes.
+- A hypothesis that no registered strategy expresses stays in research with a description of the code to build. The
+  platform never generates and runs strategy code.
+- Links are not fetched (no scraping): the AI reads only the notes written with the link.
+- Validation of a hypothesis tunes the strategy's parameters with the usual grid; the paper's parameters are kept in the
+  experiment's spec for comparison, not imposed.
+
 ## Corporate actions
 
 - Stock splits are recognised from the broker's position (whole ratio on the quantity and the average price), not from

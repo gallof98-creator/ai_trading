@@ -263,6 +263,13 @@ def main() -> None:
                              f"slippage median {sl['median']:.1f} bps, p90 {sl['p90']:.1f} bps"
                              + (f", latency median {lat['median']:.1f} s, p90 {lat['p90']:.1f} s" if lat else ""))
 
+    # ---- AI research engine (the key is never printed: only whether one is configured)
+    ai = get("/api/ai-research/status") or {}
+    if ai:
+        notes.append(f"AI research: {'on' if ai.get('enabled') else 'off'}, key {'configured' if ai.get('key_configured') else 'missing'}, "
+                     f"spent this month {ai.get('spent_this_month_usd')} of {ai.get('monthly_budget_usd')} USD"
+                     + (f" ({ai['reason']})" if ai.get("reason") and ai.get("enabled") else ""))
+
     # ---- portfolio-factor limits (off unless set)
     factors = {k: risk_cfg.get(k) for k in ("max_sector_exposure", "max_beta_exposure", "max_risk_per_strategy") if risk_cfg.get(k) is not None}
     notes.append("portfolio-factor limits: " + (", ".join(f"{k} {v}" for k, v in factors.items()) if factors else "off"))

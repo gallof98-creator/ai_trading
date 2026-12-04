@@ -2,7 +2,7 @@
 
 ## How to run
 
-The suite has 556 test cases and takes about 15 minutes:
+The suite has 559 test cases and takes about 15 minutes:
 
 ```bash
 cd backend && ../.venv/bin/python -m pytest -q -p no:warnings
@@ -59,5 +59,6 @@ git stash pop
 | ORB: never overnight, entries only in the window, only US stocks/ETFs intraday | `tests/unit/test_orb.py` |
 | Portfolio-factor limits (sector, beta, risk per strategy) off by default; when on, refuse and size down | `tests/unit/test_portfolio_factors.py`, `tests/integration/test_portfolio_factors_runtime.py` |
 | Each order keeps signal price, requested price and timings; old orders still load | `tests/integration/test_execution_quality.py` |
+| AI research: off by default, budget enforced, model output checked (strategy, parameters, timeframes), never promotes or trades; the request shape is pinned on the real SDK with a fake transport | `tests/integration/test_ai_research.py` |
 
 The bug ↔ test map is in [BUG_HISTORY.md](BUG_HISTORY.md).

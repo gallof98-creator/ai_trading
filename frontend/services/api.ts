@@ -47,4 +47,6 @@ export type UserSettings = {
   proposal_ttl_minutes: number; max_entry_drift: number; safety_limits_confirmed: boolean;
   autopilot: Record<string, unknown>; fractional_shares: boolean; auto_close_on_exit_signal: boolean;
   notifications: { external_min_severity: "info" | "warning" | "critical"; muted_categories: string[] };
+  research_ai?: { enabled: boolean; model: string; effort: string; max_tokens: number; monthly_budget_usd: number; auto_register: boolean;
+    max_hypotheses: number; max_validations_per_hypothesis: number; price_input_per_mtok: number; price_output_per_mtok: number; max_source_mb: number };
 };

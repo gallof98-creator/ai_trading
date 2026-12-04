@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     coingecko_base_url: str = "https://api.coingecko.com/api/v3"
     coingecko_monthly_budget: int = Field(9000, ge=0)  # requests; the free Demo plan allows 10,000 a month
     fmp_api_key: str = ""
+    # AI research engine (reads papers into hypotheses). The key stays in the environment (.env), never in the database
+    # or a report; without it the engine says it is not configured.
+    anthropic_api_key: str = ""
     fmp_base_url: str = "https://financialmodelingprep.com/stable"
     fmp_daily_budget: int = Field(240, ge=0)  # requests; the free plan allows 250 a day
     binance_data_url: str = "https://data-api.binance.vision/api/v3"  # Binance's market-data-only host

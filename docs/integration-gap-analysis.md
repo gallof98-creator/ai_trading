@@ -131,7 +131,19 @@ cambio di provider senza prova, promozione dal solo backtest.
   - Rejected e retired con motivo obbligatorio; ogni passaggio nella storia e nel registro di audit.
   - Opzione `lifecycle.enforce_for_live` (spenta): live solo per strategie approved.
   - Test: `tests/integration/test_lifecycle.py`.
-- **1b, AI Research Engine:** rimandato per decisione dell'utente.
+- **1b, AI Research Engine: fatto (4 dicembre), spento di default.**
+  - Archivio delle fonti (tabella `research_sources`, migrazione 0010): PDF caricati, testi incollati, link tenuti solo
+    come riferimento con le tue note (mai scaricati: niente scraping).
+  - Lettura con Claude (modello configurabile, predefinito Claude Opus 5.5, ragionamento adattivo, effort "high") in
+    output strutturato: sintesi, affermazioni con pagina e forza dell'evidenza, ipotesi con meccanismo, variabili, regole
+    d'entrata e uscita, dati richiesti e mancanti, bias, strategia registrata più vicina con parametri.
+  - Niente viene creduto sulla parola: la strategia deve esistere, i parametri passano la validazione della strategia
+    (altrimenti valgono i predefiniti), i timeframe devono essere supportati. Il testo della fonte è trattato come dato,
+    non come istruzioni.
+  - Un'ipotesi diventa un esperimento **research** (su richiesta, o subito con `auto_register`); la validazione parte
+    sui dati salvati per gli strumenti che scegli. Nessuna promozione automatica, nessun codice generato ed eseguito.
+  - Budget mensile in USD (predefinito 20): oltre, nessuna nuova lettura. La chiave sta solo nel `.env`
+    (`QAT_ANTHROPIC_API_KEY`), mai nel database né nei report.
 - **2a, feature di volume per le strategie: fatto (4 dicembre).**
   - Un'unica implementazione in `market_data/session_features.py`, usata sia dalle strategie (`strategies/indicators.py`)
     sia dal data hub: VWAP di sessione, RVOL per fascia oraria, opening range (noto solo a finestra chiusa), ampiezza

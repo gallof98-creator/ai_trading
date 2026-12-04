@@ -5,7 +5,7 @@ the paths an order actually takes and the places where state lives.
 
 ## Size
 
-- Backend: about 22,000 lines of Python in `backend/app`, and 556 test cases in `backend/tests`.
+- Backend: about 22,000 lines of Python in `backend/app`, and 559 test cases in `backend/tests`.
 - Frontend: about 4,200 lines of TypeScript.
 - The two largest modules are `execution/runtime.py` (about 1,700 lines) and `execution/engine.py` (about 1,060 lines).
 
@@ -61,3 +61,13 @@ analytics (analytics/report, shadow exits, analytics/execution_quality) · retur
 - There is one `TradingRuntime` per process and one engine lock.
 - Broker I/O for the overview is done before taking the lock.
 - Validation runs in a process pool (`quant_ai/parallel.run_keyed`) and never touches the engine.
+
+## AI research engine
+
+```
+research_sources (PDF / text / link) ─► quant_ai/research_engine.analyze (Claude, structured output, budget)
+        ─► check_hypothesis (registered strategy, valid params, supported timeframes)
+        ─► register ─► experiments (status research) ─► opportunities.validate on stored data ─► lifecycle card
+API: /api/ai-research (routes_ai_research.py). Never trades, promotes or executes generated code.
+```
+

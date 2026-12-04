@@ -102,6 +102,21 @@ function TradingSettings({ readOnly }: { readOnly: boolean }) {
             </Field>
           </div>
         </Panel>
+        {s.research_ai && <Panel title="AI research" className="xl:col-span-2">
+          <p className="mb-2 text-xs text-dim">Reads papers you upload into testable hypotheses (Research page). Paid per use through your Anthropic API key (QAT_ANTHROPIC_API_KEY in the
+            .env file, never stored here); no new reading starts once this month's spend reaches the budget. It never trades and never promotes a strategy.</p>
+          <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" className="!w-auto" checked={s.research_ai.enabled}
+            onChange={(e) => setS({ ...s, research_ai: { ...s.research_ai!, enabled: e.target.checked } })} /> AI research engine on</label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Monthly budget (USD)"><input type="number" min="0" step="any" value={s.research_ai.monthly_budget_usd}
+              onChange={(e) => setS({ ...s, research_ai: { ...s.research_ai!, monthly_budget_usd: Number(e.target.value) } })} /></Field>
+            <Field label="Model"><input value={s.research_ai.model} onChange={(e) => setS({ ...s, research_ai: { ...s.research_ai!, model: e.target.value } })} /></Field>
+            <Field label="Effort (more = deeper reading, more cost)"><select value={s.research_ai.effort} onChange={(e) => setS({ ...s, research_ai: { ...s.research_ai!, effort: e.target.value } })}>
+              {["low", "medium", "high", "xhigh", "max"].map((x) => <option key={x}>{x}</option>)}</select></Field>
+          </div>
+          <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" className="!w-auto" checked={s.research_ai.auto_register}
+            onChange={(e) => setS({ ...s, research_ai: { ...s.research_ai!, auto_register: e.target.checked } })} /> Register every hypothesis as a research experiment at once</label>
+        </Panel>}
         <Panel title="Notifications" className="xl:col-span-2">
           <div className="space-y-3">
             <p className="text-xs text-dim">Every event is recorded in the app. Email and Telegram (configured by the operator through environment variables) receive events at or above the chosen severity, except muted categories.</p>

@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import JSON, BigInteger, Boolean, Float, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
@@ -320,6 +320,29 @@ class Experiment(Base):
     review_due: Mapped[datetime | None] = mapped_column(TS, nullable=True)
     history: Mapped[list] = mapped_column(JSON, default=list)
     notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class ResearchSource(Base):
+    """A source of research hypotheses: a paper (PDF) or a text uploaded by a person, or a link kept as a reference (never
+    fetched). `analyses` keeps every AI reading of it (model, tokens, cost, hypotheses), newest last; `hypotheses` is the
+    latest one, each with the experiment it was registered as, if any."""
+
+    __tablename__ = "research_sources"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    kind: Mapped[str] = mapped_column(String(8))  # pdf | text | link
+    url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    filename: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)  # the PDF
+    text: Mapped[str] = mapped_column(Text, default="")                        # a pasted text, or notes on a link
+    status: Mapped[str] = mapped_column(String(16), default="new")              # new | analyzing | analyzed | error
+    error: Mapped[str] = mapped_column(Text, default="")
+    analyses: Mapped[list] = mapped_column(JSON, default=list)
+    hypotheses: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[str] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(TS, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(TS, default=_now, onupdate=_now)
 
 
 class AuditEntry(Base):

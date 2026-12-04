@@ -195,6 +195,24 @@ class CryptoProfile(BaseModel):
         return self.model_dump() if self.enabled else None
 
 
+class ResearchAISettings(BaseModel):
+    """AI research engine (integration plan 3.1): reads a paper or a text and proposes testable hypotheses. It never
+    trades, never promotes a strategy and never runs code it writes: a hypothesis becomes a research experiment, and only
+    the platform's validation can move it on. Off by default; every call is counted against the monthly budget."""
+
+    enabled: bool = False
+    model: str = Field("claude-opus-5-5", min_length=3, max_length=64)
+    effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    max_tokens: int = Field(16_000, ge=1_000, le=64_000)
+    monthly_budget_usd: float = Field(20.0, ge=0, le=10_000)  # no new analysis once this month's calls cost this much
+    price_input_per_mtok: float = Field(4.0, ge=0, le=1_000)   # USD per million tokens, for the budget
+    price_output_per_mtok: float = Field(20.0, ge=0, le=1_000)
+    max_source_mb: float = Field(20.0, gt=0, le=32)             # the API takes PDFs up to 32 MB per request
+    max_hypotheses: int = Field(8, ge=1, le=30)
+    auto_register: bool = False                               # register every hypothesis as a research experiment at once
+    max_validations_per_hypothesis: int = Field(6, ge=1, le=50)
+
+
 class LifecycleSettings(BaseModel):
     """Strategy lifecycle (research -> experimental -> validated -> paper -> approved; rejected / retired)."""
 
@@ -250,6 +268,7 @@ class UserSettings(BaseModel):
     autopilot: AutopilotSettings = AutopilotSettings()
     analytics: AnalyticsSettings = AnalyticsSettings()
     lifecycle: LifecycleSettings = LifecycleSettings()
+    research_ai: ResearchAISettings = ResearchAISettings()
     crypto_profile: CryptoProfile = CryptoProfile()
 
     @model_validator(mode="after")
